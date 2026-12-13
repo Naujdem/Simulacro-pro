@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { fetchDeckCards } from './api';
+import { fetchDeckCards, fetchStatRows } from './api';
 import { DECK_NONE } from './columns';
+import { inScope } from './decks';
 import { buildRounds, playablePairs, shuffle } from './match';
 import { wordKey, type Pair } from './pairs';
 
@@ -15,7 +16,13 @@ export default function MatchPage() {
 
   const cards = useQuery({
     queryKey: ['match', deck],
-    queryFn: () => fetchDeckCards(deck === DECK_NONE ? null : deck),
+    queryFn: async () => {
+      if (deck === DECK_NONE) return fetchDeckCards(null);
+      // El mazo y todo lo que tiene dentro (sus fichas)
+      const { rows } = await fetchStatRows();
+      const names = [...new Set(rows.map((r) => r.deck))].filter((d): d is string => inScope(d, deck));
+      return (await Promise.all(names.map(fetchDeckCards))).flat();
+    },
     enabled: !!deck,
     staleTime: Infinity,
     gcTime: 0,

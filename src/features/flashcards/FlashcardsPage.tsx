@@ -9,6 +9,7 @@ import { AnkiImporter } from './AnkiImporter';
 import { DeckOptionsDialog } from './DeckOptionsDialog';
 import { cleanDeckName, deleteDecks, fetchDeckCards, fetchDeckSettings, fetchStatRows } from './api';
 import { DECK_NONE } from './columns';
+import { isFicha } from './fichas';
 import {
   DEFAULT_SETTINGS,
   ZERO_COUNTS,
@@ -508,7 +509,7 @@ function DeckDetail({
         >
           + Nueva Ficha
         </button>
-        {node.hasCards && node.own.total > 1 && (
+        {node.agg.total > 1 && (
           <Link to={`/flashcards/match?deck=${encodeURIComponent(name)}`} className="rounded-2xl bg-violet-500 px-4 py-2 text-sm font-bold text-white">
             🔗 Unir
           </Link>
@@ -538,7 +539,7 @@ function DeckDetail({
 
       {node.children.length > 0 && (
         <div className="space-y-2">
-          <h2 className="text-sm font-bold tracking-wide text-slate-500">Mazos de este grupo</h2>
+          <h2 className="text-sm font-bold tracking-wide text-slate-500">{node.children.every((c) => isFicha(c.name)) ? 'Fichas de palabras' : 'Mazos de este grupo'}</h2>
           {node.children.map((ch) => (
             <DeckRow key={ch.name} node={ch} baseDepth={node.depth + 1} collapsed={collapsed} toggle={toggle} onOpen={go} onStudy={study} />
           ))}

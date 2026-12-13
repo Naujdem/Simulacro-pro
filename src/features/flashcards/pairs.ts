@@ -3,6 +3,7 @@
 export interface Pair {
   front: string; // inglés
   back: string; // español
+  group?: string; // ficha a la que pertenece
 }
 
 /** Comparar palabras sin importar mayúsculas ni espacios sobrantes. */

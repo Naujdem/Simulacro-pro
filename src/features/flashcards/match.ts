@@ -1,4 +1,5 @@
 // Lógica del juego "Unir": armar rondas y decidir qué palabras repetir.
+import { isFicha } from './fichas';
 import { parseVocabCard } from './media';
 import { wordKey, type Pair } from './pairs';
 
@@ -6,7 +7,7 @@ export const ROUND_SIZE = 6;
 const MAX_LENGTH = 80;
 
 /** Solo sirven las fichas cortas; las largas (preguntas, textos) no caben en el juego. */
-export function playablePairs(cards: Pair[]): Pair[] {
+export function playablePairs(cards: (Pair & { deck?: string | null })[]): Pair[] {
   const seen = new Set<string>();
   const out: Pair[] = [];
   for (const c of cards) {
@@ -17,7 +18,7 @@ export function playablePairs(cards: Pair[]): Pair[] {
     const k = wordKey(front);
     if (!front || !back || front.length > MAX_LENGTH || back.length > MAX_LENGTH || seen.has(k)) continue;
     seen.add(k);
-    out.push({ front, back });
+    out.push(isFicha(c.deck) ? { front, back, group: c.deck! } : { front, back });
   }
   return out;
 }
@@ -42,8 +43,20 @@ export function shuffle<T>(list: T[], random: () => number = Math.random): T[] {
   return a;
 }
 
-/** Arma rondas juntando las palabras en inglés que más se parecen entre sí. */
+/** Cada ficha es su ronda; las palabras sin ficha se agrupan por parecido. */
 export function buildRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
+  const groups = new Map<string, Pair[]>();
+  for (const p of pairs) groups.set(p.group ?? '', [...(groups.get(p.group ?? '') ?? []), p]);
+  const rounds = shuffle([...groups.values()], random).flatMap((g) => similarRounds(g, random));
+  // Una palabra sola (por ejemplo, al repetir falladas) se suma a otra ronda
+  for (let i = rounds.length - 1; i >= 0 && rounds.length > 1; i--) {
+    if (rounds[i].length === 1) rounds[i === 0 ? 1 : i - 1].push(...rounds.splice(i, 1)[0]);
+  }
+  return rounds;
+}
+
+/** Arma rondas juntando las palabras en inglés que más se parecen entre sí. */
+function similarRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
   let pool = shuffle(pairs, random);
   const rounds: Pair[][] = [];
   while (pool.length) {
