@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { isNetworkError, patchCard, queueReview } from '@/features/offline/snapshot';
 import QuestionImage from '@/components/QuestionImage';
 import { AudioButton } from '@/components/AudioButton';
 import { playAudioSequence, prefetchRefs, stopAudio } from '@/lib/playAudio';
@@ -55,6 +56,7 @@ export default function StudyPage() {
   const deck = useQuery({
     queryKey: ['flashcards-study', deckParam],
     queryFn: () => buildStudyQueue(deckParam),
+    networkMode: 'always',
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -77,6 +79,7 @@ export default function StudyPage() {
   );
 
   const save = useMutation({
+    networkMode: 'always',
     mutationFn: async ({ card, rating, result, now }: { card: StudyCard; rating: Rating; result: Sm2Result; now: Date }) => {
       const payload: Record<string, unknown> = {
         ease_factor: result.easeFactor,
@@ -90,12 +93,17 @@ export default function StudyPage() {
       const wasNew = isNewCard(card);
       if (wasNew) payload.introduced_at = now.toISOString(); // cuenta para el límite de "nuevas por día"
 
+      await patchCard(card.id, payload).catch(() => {}); // la copia del dispositivo queda al día
+      const later = () => queueReview({ id: card.id, payload: { ...payload, last_reviewed_at: now.toISOString() } });
+      if (!navigator.onLine) return void (await later());
+
       let { error } = await supabase.from('flashcards').update(payload).eq('id', card.id);
       if (error && wasNew && isMissingColumn(error)) {
         delete payload.introduced_at; // migración 0005 pendiente: se guarda igual
         ({ error } = await supabase.from('flashcards').update(payload).eq('id', card.id));
       }
-      if (error) throw error;
+      if (error && isNetworkError(error)) await later();
+      else if (error) throw error;
     },
   });
 

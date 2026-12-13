@@ -6,6 +6,7 @@ import { AudioButton } from '@/components/AudioButton';
 import { splitRefs } from './media';
 import { parseFlashcardsCsv } from './csv';
 import { AnkiImporter } from './AnkiImporter';
+import OfflinePanel from '@/features/offline/OfflinePanel';
 import { DeckOptionsDialog } from './DeckOptionsDialog';
 import { cleanDeckName, deleteDecks, fetchDeckCards, fetchDeckSettings, fetchStatRows } from './api';
 import { DECK_NONE } from './columns';
@@ -30,8 +31,8 @@ export type { Flashcard } from './types';
 /* ───────────── Datos compartidos por las dos vistas ───────────── */
 
 function useDeckData() {
-  const stats = useQuery({ queryKey: ['flashcards', 'stats'], queryFn: fetchStatRows });
-  const settings = useQuery({ queryKey: ['flashcards', 'decksettings'], queryFn: fetchDeckSettings });
+  const stats = useQuery({ queryKey: ['flashcards', 'stats'], queryFn: fetchStatRows, networkMode: 'always' });
+  const settings = useQuery({ queryKey: ['flashcards', 'decksettings'], queryFn: fetchDeckSettings, networkMode: 'always' });
 
   const model = useMemo(() => {
     if (!stats.data) return null;
@@ -358,6 +359,8 @@ function DeckOverview({
         ✏️ Editor de parejas (inglés / español)
       </Link>
 
+      <OfflinePanel />
+
       <ImportBar targetDeck={null} />
       {data.missingSchema && <MissingMigrationNote />}
 
@@ -421,6 +424,7 @@ function DeckDetail({
   const cards = useQuery({
     queryKey: ['flashcards', 'deck', name],
     queryFn: () => fetchDeckCards(isNone ? null : name),
+    networkMode: 'always',
     enabled: !!node && node.hasCards,
   });
 

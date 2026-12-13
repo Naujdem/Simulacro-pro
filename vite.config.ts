@@ -9,6 +9,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
+      // También el lector de .apkg y las fuentes, para que funcionen sin internet
+      workbox: { globPatterns: ['**/*.{js,css,html,wasm,woff2}'], maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 },
       manifest: {
         name: 'SimulaPro',
         short_name: 'SimulaPro',

@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { orLocal } from '@/features/offline/snapshot';
 import { DECK_NONE, isMissingColumn } from './columns';
 import { DEFAULT_SETTINGS, SEP, planStudy, type DeckSettings, type StatRow } from './decks';
 import type { Flashcard, StudyCard } from './types';
@@ -16,7 +17,10 @@ async function currentUserId(): Promise<string> {
 
 const STAT_BASE = 'id,deck,created_at,interval_days,repetitions,review_count,due_at,last_reviewed_at';
 
-export async function fetchStatRows(): Promise<{ rows: StatRow[]; missingSchema: boolean }> {
+export const fetchStatRows = (): Promise<{ rows: StatRow[]; missingSchema: boolean }> =>
+  orLocal(remoteStatRows, (s) => ({ rows: s.cards, missingSchema: false }));
+
+async function remoteStatRows(): Promise<{ rows: StatRow[]; missingSchema: boolean }> {
   let columns = `${STAT_BASE},introduced_at`;
   let missingSchema = false;
   const rows: StatRow[] = [];
@@ -41,7 +45,10 @@ export async function fetchStatRows(): Promise<{ rows: StatRow[]; missingSchema:
 
 /* ───────────── Opciones por mazo ───────────── */
 
-export async function fetchDeckSettings(): Promise<{ map: Map<string, DeckSettings>; missing: boolean }> {
+export const fetchDeckSettings = (): Promise<{ map: Map<string, DeckSettings>; missing: boolean }> =>
+  orLocal(remoteDeckSettings, (s) => ({ map: new Map(s.settings), missing: false }));
+
+async function remoteDeckSettings(): Promise<{ map: Map<string, DeckSettings>; missing: boolean }> {
   const { data, error } = await supabase.from('flashcard_decks').select('name,new_per_day,max_reviews_per_day');
   if (error) {
     if (isMissingColumn(error)) return { map: new Map(), missing: true }; // migración 0005 pendiente
@@ -163,7 +170,10 @@ export async function deleteDecks(names: (string | null)[]): Promise<void> {
 
 /* ───────────── Lista de fichas de un mazo ───────────── */
 
-export async function fetchDeckCards(deck: string | null): Promise<Flashcard[]> {
+export const fetchDeckCards = (deck: string | null): Promise<Flashcard[]> =>
+  orLocal(() => remoteDeckCards(deck), (s) => s.cards.filter((c) => (c.deck ?? null) === deck));
+
+async function remoteDeckCards(deck: string | null): Promise<Flashcard[]> {
   const cols = 'id,front,back,created_at,imagen_ref,audio_ref,back_audio_ref,deck';
   const all: Flashcard[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -191,11 +201,21 @@ export async function buildStudyQueue(scope: string | null, now: Date = new Date
   const ids = planStudy(rows, settings, scope === '' ? null : scope, now);
   if (ids.length === 0) return [];
 
+  const found = await orLocal(
+    async () => {
+      const all: StudyCard[] = [];
+      for (let i = 0; i < ids.length; i += 80) {
+        const { data, error } = await supabase.from('flashcards').select(FULL).in('id', ids.slice(i, i + 80));
+        if (error) throw error;
+        all.push(...((data ?? []) as unknown as StudyCard[]));
+      }
+      return all;
+    },
+    (s) => s.cards,
+  );
   const byId = new Map<string, StudyCard>();
-  for (let i = 0; i < ids.length; i += 80) {
-    const { data, error } = await supabase.from('flashcards').select(FULL).in('id', ids.slice(i, i + 80));
-    if (error) throw error;
-    for (const c of (data ?? []) as unknown as StudyCard[]) {
+  {
+    for (const c of found) {
       byId.set(c.id, { ...c, review_count: c.review_count ?? 0, ease_factor: Number(c.ease_factor) || 2.5, interval_days: c.interval_days ?? 0, repetitions: c.repetitions ?? 0 });
     }
   }
