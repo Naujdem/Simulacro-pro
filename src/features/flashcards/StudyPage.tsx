@@ -126,7 +126,8 @@ export default function StudyPage() {
   }, [card]);
 
   const frontAudios = useMemo(() => splitRefs(card?.audio_ref), [card]);
-  const backAudios = useMemo(() => splitRefs(card?.back_audio_ref), [card]);
+  // Un audio que ya está en el frente no se repite en el reverso
+  const backAudios = useMemo(() => splitRefs(card?.back_audio_ref).filter((r) => !frontAudios.includes(r)), [card, frontAudios]);
   const backLines = useMemo(() => (card ? formatCardText(card.back) : []), [card]);
 
   const vocab = useMemo(() => (card ? parseVocabCard(card.back) : null), [card]);

@@ -6,6 +6,7 @@ import { AudioButton } from '@/components/AudioButton';
 import { splitRefs } from './media';
 import { parseFlashcardsCsv } from './csv';
 import { AnkiImporter } from './AnkiImporter';
+import AudioRepair from './AudioRepair';
 import OfflinePanel from '@/features/offline/OfflinePanel';
 import { DeckOptionsDialog } from './DeckOptionsDialog';
 import { cleanDeckName, deleteDecks, fetchDeckCards, fetchDeckSettings, fetchStatRows, renameDeck } from './api';
@@ -374,6 +375,7 @@ function DeckOverview({
         </Link>
         <OfflinePanel />
         <ImportBar targetDeck={null} />
+        <AudioRepair />
       </div>
 
       {data.missingSchema && <MissingMigrationNote />}
