@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { AudioButton } from '@/components/AudioButton';
 import { splitRefs } from './media';
@@ -353,6 +353,10 @@ function DeckOverview({
         </div>
       </div>
 
+      <Link to="/flashcards/editor" className="block rounded-2xl border border-slate-200 px-4 py-3 text-center text-sm font-bold dark:border-slate-700">
+        ✏️ Editor de parejas (inglés / español)
+      </Link>
+
       <ImportBar targetDeck={null} />
       {data.missingSchema && <MissingMigrationNote />}
 
@@ -504,6 +508,14 @@ function DeckDetail({
         >
           + Nueva Ficha
         </button>
+        {!isNone && (
+          <Link
+            to={`/flashcards/editor?deck=${encodeURIComponent(name)}`}
+            className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-bold dark:border-slate-700"
+          >
+            ✏️ Editar parejas
+          </Link>
+        )}
         {isNone && (
           <button
             onClick={() => {
