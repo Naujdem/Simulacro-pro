@@ -4,6 +4,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
 import { cleanDeckName, ensureDeckSettings, fetchDeckCards, fetchStatRows } from './api';
 import { DEFAULT_SETTINGS } from './decks';
+import FichaPicker from './FichaPicker';
+import { FICHA_SIZE, groupMazos, isFicha, openFicha } from './fichas';
 import { parsePairs, wordKey, type Pair } from './pairs';
 
 const DEFAULT_DECK = 'Confusas';
@@ -26,30 +28,36 @@ const field = 'w-full resize-none bg-transparent px-1 py-2 outline-none';
 export default function PairsEditorPage() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const deck = cleanDeckName(params.get('deck') ?? '') || DEFAULT_DECK;
   const [dirty, setDirty] = useState(false);
 
   const stats = useQuery({ queryKey: ['flashcards', 'stats'], queryFn: fetchStatRows });
+  const mazos = stats.data ? groupMazos(stats.data.rows.map((r) => r.deck)) : null;
+
+  const asked = cleanDeckName(params.get('deck') ?? '') || DEFAULT_DECK;
+  // Al entrar por un mazo se abre una ficha suya; si tiene palabras sueltas, esas
+  const [start, setStart] = useState<string | null>(null);
+  if (mazos && start === null) {
+    setStart(isFicha(asked) || mazos.get(asked)?.loose ? asked : openFicha(asked, mazos.get(asked)));
+  }
+  const deck = start;
+
   // Clave aparte y sin recargas automáticas: recargar mientras escribes borraría tus cambios.
   const cards = useQuery({
     queryKey: ['pairs-editor', deck],
     queryFn: () => fetchDeckCards(deck),
+    enabled: !!deck,
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
 
-  const names = new Set<string>([DEFAULT_DECK, deck]);
-  for (const r of stats.data?.rows ?? []) if (r.deck) names.add(r.deck);
-
   const canLeave = () => !dirty || window.confirm('Tienes cambios sin guardar. ¿Salir sin guardar?');
 
-  const chooseDeck = (value: string) => {
+  const choose = (name: string) => {
     if (!canLeave()) return;
-    const name = value === '__new' ? cleanDeckName(window.prompt('Nombre del nuevo mazo:') ?? '') : value;
-    if (!name) return;
     setDirty(false);
+    setStart(name);
     setParams({ deck: name }, { replace: true });
   };
 
@@ -60,25 +68,14 @@ export default function PairsEditorPage() {
       </button>
       <h1 className="text-2xl font-bold">Editor de parejas</h1>
 
-      <label className="block">
-        <span className="mb-1 block text-sm font-bold text-slate-500">Mazo</span>
-        <select
-          value={deck}
-          onChange={(e) => chooseDeck(e.target.value)}
-          className="w-full rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-600 dark:bg-slate-800"
-        >
-          {[...names].sort((a, b) => a.localeCompare(b)).map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-          <option value="__new">+ Nuevo mazo…</option>
-        </select>
-      </label>
+      {mazos && deck && <FichaPicker mazos={mazos} value={deck} onChange={choose} />}
+      {isFicha(deck) && (cards.data?.length ?? 0) > FICHA_SIZE && (
+        <p className="text-sm font-bold text-amber-600">Esta ficha tiene más de {FICHA_SIZE} palabras: en Unir saldrá en varias rondas.</p>
+      )}
 
-      {cards.isLoading && <p className="text-slate-500">Cargando…</p>}
-      {cards.error && <p className="text-sm font-bold text-red-500">No se pudieron cargar las fichas.</p>}
-      {cards.data && <Editor key={deck} deck={deck} initial={cards.data} onDirty={setDirty} />}
+      {(stats.isLoading || cards.isLoading) && <p className="text-slate-500">Cargando…</p>}
+      {(stats.error || cards.error) && <p className="text-sm font-bold text-red-500">No se pudieron cargar las fichas.</p>}
+      {deck && cards.data && <Editor key={deck} deck={deck} initial={cards.data} onDirty={setDirty} />}
     </div>
   );
 }

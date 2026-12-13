@@ -12,6 +12,7 @@ import { isNewCard } from './decks';
 import { pickNext, type LearningEntry } from './studySession';
 import { formatCardText, parseVocabCard, splitRefs, type CardLine } from './media';
 import VocabCardView from './VocabCardView';
+import AddWordDialog from './AddWordDialog';
 import type { StudyCard } from './types';
 
 const RATINGS: { value: Rating; label: string; className: string }[] = [
@@ -49,6 +50,7 @@ export default function StudyPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [autoplay, setAutoplay] = useState(readAutoplay);
+  const [adding, setAdding] = useState(false);
 
   const deck = useQuery({
     queryKey: ['flashcards-study', deckParam],
@@ -203,6 +205,12 @@ export default function StudyPage() {
             {remaining} {remaining === 1 ? 'restante' : 'restantes'}
           </span>
         )}
+        <div className="flex items-center">
+          {card && !finished && (
+            <button onClick={() => setAdding(true)} title="Añadir a una ficha" aria-label="Añadir a una ficha" className="rounded-xl px-3 py-1.5 text-sm font-bold text-slate-500">
+              ➕
+            </button>
+          )}
         <button
           onClick={toggleAutoplay}
           title={autoplay ? 'Los audios suenan solos' : 'Los audios se reproducen con el botón'}
@@ -210,6 +218,7 @@ export default function StudyPage() {
         >
           {autoplay ? '🔊 Auto' : '🔇 Manual'}
         </button>
+        </div>
       </div>
 
       {save.isError && (
@@ -329,6 +338,15 @@ export default function StudyPage() {
             )}
           </div>
         </>
+      )}
+
+      {adding && card && (
+        <AddWordDialog
+          word={vocab?.word ?? card.front}
+          translation={vocab?.translation ?? card.back}
+          audio={frontAudios[0] ?? null}
+          onClose={() => setAdding(false)}
+        />
       )}
     </div>
   );
