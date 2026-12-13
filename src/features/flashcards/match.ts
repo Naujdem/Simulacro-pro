@@ -1,0 +1,62 @@
+// Lógica del juego "Unir": armar rondas y decidir qué palabras repetir.
+import { wordKey, type Pair } from './pairs';
+
+export const ROUND_SIZE = 6;
+const MAX_LENGTH = 80;
+
+/** Solo sirven las fichas cortas; las largas (preguntas, textos) no caben en el juego. */
+export function playablePairs(cards: Pair[]): Pair[] {
+  const seen = new Set<string>();
+  const out: Pair[] = [];
+  for (const c of cards) {
+    const front = c.front.trim();
+    const back = (c.back ?? '').trim();
+    const k = wordKey(front);
+    if (!front || !back || front.length > MAX_LENGTH || back.length > MAX_LENGTH || seen.has(k)) continue;
+    seen.add(k);
+    out.push({ front, back });
+  }
+  return out;
+}
+
+/** Distancia de edición: cuántas letras hay que cambiar para pasar de una palabra a otra. */
+export function distance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+export function shuffle<T>(list: T[], random: () => number = Math.random): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Arma rondas juntando las palabras en inglés que más se parecen entre sí. */
+export function buildRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
+  let pool = shuffle(pairs, random);
+  const rounds: Pair[][] = [];
+  while (pool.length) {
+    const [first, ...rest] = pool;
+    const word = wordKey(first.front);
+    const score = (p: Pair) => {
+      const other = wordKey(p.front);
+      return distance(word, other) / Math.max(word.length, other.length);
+    };
+    const near = [...rest].sort((a, b) => score(a) - score(b)).slice(0, ROUND_SIZE - 1);
+    const round = [first, ...near];
+    rounds.push(round);
+    pool = rest.filter((p) => !near.includes(p));
+  }
+  // Una ronda de una sola pareja no tiene gracia: se le presta una de la anterior
+  const last = rounds[rounds.length - 1];
+  if (rounds.length > 1 && last.length === 1) last.push(rounds[rounds.length - 2].pop()!);
+  return rounds;
+}
