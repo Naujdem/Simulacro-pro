@@ -1,3 +1,4 @@
+import { dbGet } from '@/features/offline/db';
 import { supabase } from './supabase';
 
 // Subida de imágenes a TU Google Drive (carpeta "SimulaPro").
@@ -310,6 +311,9 @@ export function imageUrlFor(ref: string): Promise<string> {
   let p = urlCache.get(id);
   if (!p) {
     p = (async () => {
+      // Lo guardado para usar sin internet no se vuelve a descargar
+      const local = await dbGet<Blob>('media', ref).catch(() => undefined);
+      if (local) return URL.createObjectURL(local);
       // Mirando un simulacro compartido: el archivo es del creador y se pide a su enlace (no hace falta tener Drive)
       if (shareContext) return URL.createObjectURL(await fetchSharedFile(shareContext, ref));
       const token = await getToken();

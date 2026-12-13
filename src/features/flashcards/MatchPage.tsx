@@ -16,6 +16,7 @@ export default function MatchPage() {
 
   const cards = useQuery({
     queryKey: ['match', deck],
+    networkMode: 'always',
     queryFn: async () => {
       if (deck === DECK_NONE) return fetchDeckCards(null);
       // El mazo y todo lo que tiene dentro (sus fichas)

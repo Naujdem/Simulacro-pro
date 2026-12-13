@@ -6,6 +6,7 @@ import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { supabase } from '@/lib/supabase';
 import { DriveError, connectDrive, getToken, preloadGis, uploadAudio, uploadImage } from '@/lib/drive';
 import { buildMediaIndex, lookupMedia, readAnkiCollection, type AnkiCard } from './ankiParser';
+import { saveMedia } from '@/features/offline/media';
 import { scheduleImportedCards } from './ankiSchedule';
 import { ensureDeckSettings } from './api';
 import { joinRefs } from './media';
@@ -166,7 +167,9 @@ export const AnkiImporter: React.FC<AnkiImporterProps> = ({ onImportSuccess }) =
             missing++;
           } else if (!driveStopped) {
             const blob = new Blob([await entry.async('blob')], { type: mimeFor(name) });
-            refs.set(name, kind === 'image' ? await uploadImage(blob, { keepSmallJpeg: true }) : await uploadAudio(blob));
+            const ref = kind === 'image' ? await uploadImage(blob, { keepSmallJpeg: true }) : await uploadAudio(blob);
+            refs.set(name, ref);
+            await saveMedia(ref, blob).catch(() => {});
             uploaded++;
           }
         } catch (e) {
