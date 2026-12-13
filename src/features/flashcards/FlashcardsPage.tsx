@@ -324,6 +324,7 @@ function DeckOverview({
   const { model } = data;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [showForm, setShowForm] = useState(false);
+  const [menu, setMenu] = useState(false);
   const create = useCreateCard();
 
   const toggle = (name: string) =>
@@ -341,33 +342,40 @@ function DeckOverview({
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">Fichas</h1>
-        <div className="flex gap-2">
-          <button
-            onClick={() => study(null)}
-            disabled={todo === 0}
-            className="rounded-2xl bg-green-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
-          >
-            Estudiar todo
-          </button>
-          <button
-            onClick={() => {
-              create.reset();
-              setShowForm(true);
-            }}
-            className="rounded-2xl bg-sky-500 px-4 py-2 text-sm font-bold text-white"
-          >
-            + Nueva Ficha
-          </button>
-        </div>
+        <button
+          onClick={() => setMenu(!menu)}
+          aria-expanded={menu}
+          className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-bold dark:border-slate-700"
+        >
+          {menu ? '✕ Cerrar' : '☰ Menú'}
+        </button>
       </div>
 
-      <Link to="/flashcards/editor" className="block rounded-2xl border border-slate-200 px-4 py-3 text-center text-sm font-bold dark:border-slate-700">
-        ✏️ Editor de parejas (inglés / español)
-      </Link>
+      {/* Se oculta sin desmontarse: la copia sin internet y las importaciones siguen funcionando */}
+      <div className={menu ? 'space-y-3' : 'hidden'}>
+        <button
+          onClick={() => study(null)}
+          disabled={todo === 0}
+          className="w-full rounded-2xl bg-green-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+        >
+          Estudiar todo
+        </button>
+        <button
+          onClick={() => {
+            create.reset();
+            setShowForm(true);
+          }}
+          className="w-full rounded-2xl bg-sky-500 px-4 py-3 text-sm font-bold text-white"
+        >
+          + Nueva Ficha
+        </button>
+        <Link to="/flashcards/editor" className="block rounded-2xl border border-slate-200 px-4 py-3 text-center text-sm font-bold dark:border-slate-700">
+          ✏️ Editor de parejas (inglés / español)
+        </Link>
+        <OfflinePanel />
+        <ImportBar targetDeck={null} />
+      </div>
 
-      <OfflinePanel />
-
-      <ImportBar targetDeck={null} />
       {data.missingSchema && <MissingMigrationNote />}
 
       {data.loading && <p className="text-slate-500">Cargando…</p>}
@@ -375,7 +383,7 @@ function DeckOverview({
 
       {model && model.tree.length === 0 && !model.none && (
         <p className="rounded-2xl bg-white p-4 text-center text-slate-500 shadow-sm dark:bg-slate-800">
-          Aún no tienes fichas. Toca “+ Nueva Ficha” o importa un mazo.
+          Aún no tienes fichas. Abre “☰ Menú” para crear una ficha o importar un mazo.
         </p>
       )}
 
