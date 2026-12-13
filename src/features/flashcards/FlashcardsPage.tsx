@@ -8,9 +8,10 @@ import { parseFlashcardsCsv } from './csv';
 import { AnkiImporter } from './AnkiImporter';
 import OfflinePanel from '@/features/offline/OfflinePanel';
 import { DeckOptionsDialog } from './DeckOptionsDialog';
-import { cleanDeckName, deleteDecks, fetchDeckCards, fetchDeckSettings, fetchStatRows } from './api';
+import { cleanDeckName, deleteDecks, fetchDeckCards, fetchDeckSettings, fetchStatRows, renameDeck } from './api';
 import { DECK_NONE } from './columns';
-import { isFicha } from './fichas';
+import { fichaName, isFicha, isNumbered, isWordScope } from './fichas';
+import { parseVocabCard } from './media';
 import {
   DEFAULT_SETTINGS,
   ZERO_COUNTS,
@@ -86,6 +87,10 @@ function MissingMigrationNote() {
   );
 }
 
+/** Ficha, o mazo hecho solo de fichas: "Estudiar" abre el juego de unir. */
+const isWordNode = (n: DeckNode): boolean =>
+  isFicha(n.name) || (n.children.length > 0 && n.children.every((c) => isFicha(c.name)));
+
 function DeckRow({
   node,
   baseDepth = 0,
@@ -102,7 +107,8 @@ function DeckRow({
   onStudy: (name: string) => void;
 }) {
   const isOpen = !collapsed.has(node.name);
-  const todo = node.agg.newToday + node.agg.dueToday;
+  // Las fichas de palabras se juegan uniendo, así que siempre se pueden repetir
+  const todo = isWordNode(node) ? node.agg.total : node.agg.newToday + node.agg.dueToday;
   return (
     <>
       <div
@@ -444,6 +450,22 @@ function DeckDetail({
     },
   });
 
+  // Para las fichas creadas antes, que se llaman "Ficha N"
+  const nameFichas = useMutation({
+    mutationFn: async (old: string[]) => {
+      const taken = [...(model?.names ?? [])];
+      for (const ficha of old) {
+        const list = await fetchDeckCards(ficha);
+        const first = list[list.length - 1]; // vienen de la más nueva a la más antigua
+        if (!first) continue;
+        const to = fichaName(name, parseVocabCard(first.back ?? '')?.word ?? first.front, taken);
+        await renameDeck(ficha, to, [ficha]);
+        taken.push(to);
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['flashcards'] }),
+  });
+
   const toggle = (n: string) =>
     setCollapsed((s) => {
       const next = new Set(s);
@@ -469,7 +491,9 @@ function DeckDetail({
   }
 
   const list = cards.data ?? [];
-  const todo = node.agg.newToday + node.agg.dueToday;
+  const words = isWordNode(node);
+  const todo = words ? node.agg.total : node.agg.newToday + node.agg.dueToday;
+  const unnamed = node.children.filter((c) => isNumbered(c.name));
   const settings = isNone || !model ? DEFAULT_SETTINGS : settingsFor(model.settings, name);
 
   return (
@@ -513,10 +537,16 @@ function DeckDetail({
         >
           + Nueva Ficha
         </button>
-        {node.agg.total > 1 && (
-          <Link to={`/flashcards/match?deck=${encodeURIComponent(name)}`} className="rounded-2xl bg-violet-500 px-4 py-2 text-sm font-bold text-white">
-            🔗 Unir
+        {words ? (
+          <Link to={`/flashcards/study?deck=${encodeURIComponent(name)}`} className="rounded-2xl bg-violet-500 px-4 py-2 text-sm font-bold text-white">
+            🃏 Voltear fichas
           </Link>
+        ) : (
+          node.agg.total > 1 && (
+            <Link to={`/flashcards/match?deck=${encodeURIComponent(name)}`} className="rounded-2xl bg-violet-500 px-4 py-2 text-sm font-bold text-white">
+              🔗 Unir
+            </Link>
+          )
         )}
         {!isNone && (
           <Link
@@ -544,6 +574,16 @@ function DeckDetail({
       {node.children.length > 0 && (
         <div className="space-y-2">
           <h2 className="text-sm font-bold tracking-wide text-slate-500">{node.children.every((c) => isFicha(c.name)) ? 'Fichas de palabras' : 'Mazos de este grupo'}</h2>
+          {unnamed.length > 0 && (
+            <button
+              onClick={() => nameFichas.mutate(unnamed.map((c) => c.name))}
+              disabled={nameFichas.isPending}
+              className="rounded-2xl border border-slate-200 px-4 py-2 text-sm font-bold disabled:opacity-50 dark:border-slate-700"
+            >
+              {nameFichas.isPending ? 'Renombrando…' : '🏷️ Nombrar fichas por su primera palabra'}
+            </button>
+          )}
+          {nameFichas.isError && <p className="text-sm font-bold text-red-500">No se pudieron renombrar. Revisa tu internet.</p>}
           {node.children.map((ch) => (
             <DeckRow key={ch.name} node={ch} baseDepth={node.depth + 1} collapsed={collapsed} toggle={toggle} onOpen={go} onStudy={study} />
           ))}
@@ -635,7 +675,11 @@ export default function FlashcardsPage() {
   const data = useDeckData();
 
   const go = (deck: string | null) => (deck ? setParams({ deck }) : setParams({}));
-  const study = (scope: string | null) => nav(scope ? `/flashcards/study?deck=${encodeURIComponent(scope)}` : '/flashcards/study');
+  const study = (scope: string | null) => {
+    if (!scope) return nav('/flashcards/study');
+    const mode = isWordScope(scope, data.model?.names ?? []) ? 'match' : 'study';
+    nav(`/flashcards/${mode}?deck=${encodeURIComponent(scope)}`);
+  };
 
   return deckParam ? (
     <DeckDetail key={deckParam} name={deckParam} data={data} go={go} study={study} />

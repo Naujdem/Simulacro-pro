@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchDeckCards, fetchStatRows } from './api';
 import { DECK_NONE } from './columns';
 import { inScope } from './decks';
+import { isFicha, mazoOf } from './fichas';
 import { buildRounds, playablePairs, shuffle } from './match';
 import { wordKey, type Pair } from './pairs';
 
@@ -42,7 +43,18 @@ export default function MatchPage() {
 
       {cards.isLoading && <p className="text-slate-500">Cargando…</p>}
       {cards.error && <p className="text-sm font-bold text-red-500">No se pudieron cargar las fichas.</p>}
-      {(cards.data || !deck) && pairs.length < 2 && (
+      {cards.data && pairs.length < 2 && isFicha(deck) && (
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-800">
+          <p className="text-slate-500">Esta ficha tiene una sola palabra: añade al menos otra para poder unir.</p>
+          <button onClick={() => nav(`/flashcards/editor?deck=${encodeURIComponent(deck)}`)} className="w-full rounded-2xl bg-sky-500 py-3 font-bold text-white">
+            ✏️ Añadir palabras
+          </button>
+          <button onClick={() => nav(`/flashcards/match?deck=${encodeURIComponent(mazoOf(deck))}`)} className="w-full rounded-2xl bg-green-500 py-3 font-bold text-white">
+            🔗 Unir todo el mazo
+          </button>
+        </div>
+      )}
+      {(cards.data || !deck) && pairs.length < 2 && !isFicha(deck) && (
         <p className="rounded-2xl bg-white p-4 text-slate-500 shadow-sm dark:bg-slate-800">
           Este mazo necesita al menos 2 parejas cortas (máximo 80 letras por lado).
         </p>

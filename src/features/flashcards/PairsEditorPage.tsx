@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { cleanDeckName, ensureDeckSettings, fetchDeckCards, fetchStatRows } from './api';
 import { DEFAULT_SETTINGS } from './decks';
 import FichaPicker from './FichaPicker';
-import { FICHA_SIZE, groupMazos, isFicha, openFicha } from './fichas';
+import { FICHA_SIZE, fichaName, groupMazos, isFicha, isNumbered, mazoOf, openFicha } from './fichas';
 import { parsePairs, wordKey, type Pair } from './pairs';
 
 const DEFAULT_DECK = 'Confusas';
@@ -40,6 +40,8 @@ export default function PairsEditorPage() {
     setStart(isFicha(asked) || mazos.get(asked)?.loose ? asked : openFicha(asked, mazos.get(asked)));
   }
   const deck = start;
+  const [session, setSession] = useState(0); // cada ficha elegida abre un editor limpio
+  const [renamed, setRenamed] = useState<string | null>(null); // nombre que tomó al guardar su primera palabra
 
   // Clave aparte y sin recargas automáticas: recargar mientras escribes borraría tus cambios.
   const cards = useQuery({
@@ -57,6 +59,8 @@ export default function PairsEditorPage() {
   const choose = (name: string) => {
     if (!canLeave()) return;
     setDirty(false);
+    setRenamed(null);
+    setSession((n) => n + 1);
     setStart(name);
     setParams({ deck: name }, { replace: true });
   };
@@ -68,14 +72,26 @@ export default function PairsEditorPage() {
       </button>
       <h1 className="text-2xl font-bold">Editor de parejas</h1>
 
-      {mazos && deck && <FichaPicker mazos={mazos} value={deck} onChange={choose} />}
+      {mazos && deck && <FichaPicker mazos={mazos} value={renamed ?? deck} onChange={choose} />}
       {isFicha(deck) && (cards.data?.length ?? 0) > FICHA_SIZE && (
         <p className="text-sm font-bold text-amber-600">Esta ficha tiene más de {FICHA_SIZE} palabras: en Unir saldrá en varias rondas.</p>
       )}
 
       {(stats.isLoading || cards.isLoading) && <p className="text-slate-500">Cargando…</p>}
       {(stats.error || cards.error) && <p className="text-sm font-bold text-red-500">No se pudieron cargar las fichas.</p>}
-      {deck && cards.data && <Editor key={deck} deck={deck} initial={cards.data} onDirty={setDirty} />}
+      {deck && cards.data && (
+        <Editor
+          key={`${session}:${deck}`}
+          deck={deck}
+          initial={cards.data}
+          fichas={mazos?.get(mazoOf(deck))?.fichas.map((f) => f.name) ?? []}
+          onDirty={setDirty}
+          onNamed={(name) => {
+            setRenamed(name);
+            setParams({ deck: name }, { replace: true });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -83,11 +99,15 @@ export default function PairsEditorPage() {
 function Editor({
   deck,
   initial,
+  fichas,
   onDirty,
+  onNamed,
 }: {
   deck: string;
   initial: { id: string; front: string; back: string }[];
+  fichas: string[];
   onDirty: (d: boolean) => void;
+  onNamed: (name: string) => void;
 }) {
   const qc = useQueryClient();
   const [rows, setRows] = useState<Row[]>(() => [
@@ -106,6 +126,7 @@ function Editor({
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = useRef(false);
+  const target = useRef(deck); // dónde se guarda; cambia cuando una ficha nueva recibe nombre
 
   const dirtyCount = rows.filter(isDirty).length;
 
@@ -189,11 +210,18 @@ function Editor({
         done.set(r.key, { ...r, ...pair, saved: pair });
       }
 
+      // Una ficha nueva toma el nombre de la primera palabra que escribiste
+      let into = target.current;
+      if (fresh.length && initial.length === 0 && isNumbered(into) && !fichas.includes(into)) {
+        const first = fresh.reduce((a, b) => (a.key < b.key ? a : b));
+        into = fichaName(mazoOf(into), first.front, fichas);
+      }
+
       for (let i = 0; i < fresh.length; i += 500) {
         const batch = fresh.slice(i, i + 500);
         const { data, error } = await supabase
           .from('flashcards')
-          .insert(batch.map((r) => ({ front: r.front.trim(), back: r.back.trim(), deck })))
+          .insert(batch.map((r) => ({ front: r.front.trim(), back: r.back.trim(), deck: into })))
           .select('id,front,back');
         if (error) throw error;
         // Se emparejan por palabra: no se repiten dentro de lo que se guarda
@@ -203,7 +231,13 @@ function Editor({
           done.set(r.key, { ...r, ...pair, id: ids.get(wordKey(pair.front)), saved: pair });
         }
       }
-      if (fresh.length) await ensureDeckSettings([deck], DEFAULT_SETTINGS);
+      if (fresh.length) {
+        await ensureDeckSettings([into], DEFAULT_SETTINGS);
+        if (into !== target.current) {
+          target.current = into;
+          onNamed(into);
+        }
+      }
 
       setMsg({
         ok: true,

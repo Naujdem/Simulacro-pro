@@ -1,6 +1,6 @@
 import { cleanDeckName } from './api';
 import { labelOf } from './decks';
-import { FICHA_SIZE, mazoOf, nextFicha, openFicha, type Mazo } from './fichas';
+import { FICHA_SIZE, isNumbered, mazoOf, nextFicha, openFicha, type Mazo } from './fichas';
 
 interface Props {
   mazos: Map<string, Mazo>;
@@ -18,7 +18,9 @@ export default function FichaPicker({ mazos, value, onChange, blockFull }: Props
   const info = mazos.get(mazo);
   const names = [...new Set([...mazos.keys(), mazo])].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
   const fichas = info?.fichas ?? [];
-  const isNewFicha = value !== mazo && !fichas.some((f) => f.name === value);
+  // Una ficha recién nombrada puede no estar todavía en la lista: no es "nueva"
+  const isNewFicha = isNumbered(value) && !fichas.some((f) => f.name === value);
+  const unlisted = value !== mazo && !isNewFicha && !fichas.some((f) => f.name === value);
   const next = isNewFicha ? value : nextFicha(mazo, info);
 
   const chooseMazo = (chosen: string) => {
@@ -47,7 +49,8 @@ export default function FichaPicker({ mazos, value, onChange, blockFull }: Props
               {labelOf(f.name)} ({f.count}/{FICHA_SIZE})
             </option>
           ))}
-          <option value={next}>+ {labelOf(next)} (nueva)</option>
+          {unlisted && <option value={value}>{labelOf(value)}</option>}
+          <option value={next}>+ Ficha nueva</option>
           {!!info?.loose && <option value={mazo}>Sin ficha ({info.loose})</option>}
         </select>
       </label>

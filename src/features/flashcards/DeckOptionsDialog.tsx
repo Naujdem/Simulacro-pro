@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { cleanDeckName, deleteDecks, renameDeck, saveDeckSettings } from './api';
+import { FICHA_MARK, isFicha } from './fichas';
 import { SEP, groupNames, labelOf, parentOf, scopeNames, type DeckSettings } from './decks';
 
 interface Props {
@@ -27,7 +28,7 @@ const inputCls =
 export function DeckOptionsDialog({ name, hasOwnCards, allNames, settings, cardCount, onClose, onSaved, onDeleted }: Props) {
   const qc = useQueryClient();
   const [group, setGroup] = useState(parentOf(name) ?? '');
-  const [label, setLabel] = useState(labelOf(name));
+  const [label, setLabel] = useState(labelOf(name).replace(FICHA_MARK, ''));
   const [newPerDay, setNewPerDay] = useState(String(settings.new_per_day));
   const [maxReviews, setMaxReviews] = useState(String(settings.max_reviews_per_day));
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,9 @@ export function DeckOptionsDialog({ name, hasOwnCards, allNames, settings, cardC
       setError('Los límites deben ser números enteros entre 0 y 9999.');
       return;
     }
-    const target = cleanDeckName(group.trim() ? `${group}${SEP}${label}` : label);
+    // Al renombrar una ficha sigue siendo ficha
+    const leaf = isFicha(name) && group.trim() && label.trim() ? FICHA_MARK + label.trim() : label;
+    const target = cleanDeckName(group.trim() ? `${group}${SEP}${leaf}` : leaf);
     if (!target) {
       setError('El mazo necesita un nombre.');
       return;
