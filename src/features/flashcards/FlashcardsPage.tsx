@@ -94,19 +94,19 @@ const isWordNode = (n: DeckNode): boolean =>
 function DeckRow({
   node,
   baseDepth = 0,
-  collapsed,
+  expanded,
   toggle,
   onOpen,
   onStudy,
 }: {
   node: DeckNode;
   baseDepth?: number;
-  collapsed: Set<string>;
+  expanded: Set<string>;
   toggle: (name: string) => void;
   onOpen: (name: string) => void;
   onStudy: (name: string) => void;
 }) {
-  const isOpen = !collapsed.has(node.name);
+  const isOpen = expanded.has(node.name);
   // Las fichas de palabras se juegan uniendo, así que siempre se pueden repetir
   const todo = isWordNode(node) ? node.agg.total : node.agg.newToday + node.agg.dueToday;
   return (
@@ -139,7 +139,7 @@ function DeckRow({
       </div>
       {isOpen &&
         node.children.map((ch) => (
-          <DeckRow key={ch.name} node={ch} baseDepth={baseDepth} collapsed={collapsed} toggle={toggle} onOpen={onOpen} onStudy={onStudy} />
+          <DeckRow key={ch.name} node={ch} baseDepth={baseDepth} expanded={expanded} toggle={toggle} onOpen={onOpen} onStudy={onStudy} />
         ))}
     </>
   );
@@ -322,13 +322,13 @@ function DeckOverview({
   study: (scope: string | null) => void;
 }) {
   const { model } = data;
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showForm, setShowForm] = useState(false);
   const [menu, setMenu] = useState(false);
   const create = useCreateCard();
 
   const toggle = (name: string) =>
-    setCollapsed((s) => {
+    setExpanded((s) => {
       const n = new Set(s);
       if (n.has(name)) n.delete(name);
       else n.add(name);
@@ -390,9 +390,9 @@ function DeckOverview({
       {model && (
         <div className="space-y-2">
           {model.tree.map((n) => (
-            <DeckRow key={n.name} node={n} collapsed={collapsed} toggle={toggle} onOpen={go} onStudy={study} />
+            <DeckRow key={n.name} node={n} expanded={expanded} toggle={toggle} onOpen={go} onStudy={study} />
           ))}
-          {model.none && <DeckRow node={noneNode(model.none)} collapsed={collapsed} toggle={toggle} onOpen={go} onStudy={study} />}
+          {model.none && <DeckRow node={noneNode(model.none)} expanded={expanded} toggle={toggle} onOpen={go} onStudy={study} />}
         </div>
       )}
 
@@ -429,7 +429,7 @@ function DeckDetail({
   const parent = isNone ? null : parentOf(name);
 
   const node = !model ? null : isNone ? (model.none ? noneNode(model.none) : null) : findNode(model.tree, name);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [visible, setVisible] = useState(50);
   const [showOptions, setShowOptions] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -475,7 +475,7 @@ function DeckDetail({
   });
 
   const toggle = (n: string) =>
-    setCollapsed((s) => {
+    setExpanded((s) => {
       const next = new Set(s);
       if (next.has(n)) next.delete(n);
       else next.add(n);
@@ -593,7 +593,7 @@ function DeckDetail({
           )}
           {nameFichas.isError && <p className="text-sm font-bold text-red-500">No se pudieron renombrar. Revisa tu internet.</p>}
           {node.children.map((ch) => (
-            <DeckRow key={ch.name} node={ch} baseDepth={node.depth + 1} collapsed={collapsed} toggle={toggle} onOpen={go} onStudy={study} />
+            <DeckRow key={ch.name} node={ch} baseDepth={node.depth + 1} expanded={expanded} toggle={toggle} onOpen={go} onStudy={study} />
           ))}
         </div>
       )}
