@@ -47,7 +47,11 @@ export function shuffle<T>(list: T[], random: () => number = Math.random): T[] {
 export function buildRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
   const groups = new Map<string, Pair[]>();
   for (const p of pairs) groups.set(p.group ?? '', [...(groups.get(p.group ?? '') ?? []), p]);
-  const rounds = shuffle([...groups.values()], random).flatMap((g) => similarRounds(g, random));
+  // Las fichas que aún tienen una sola palabra se juntan entre sí
+  const lonely = [...groups.values()].filter((g) => g.length === 1).flat();
+  const full = [...groups.values()].filter((g) => g.length > 1);
+  if (lonely.length) full.push(lonely);
+  const rounds = shuffle(full, random).flatMap((g) => similarRounds(g, random));
   // Una palabra sola (por ejemplo, al repetir falladas) se suma a otra ronda
   for (let i = rounds.length - 1; i >= 0 && rounds.length > 1; i--) {
     if (rounds[i].length === 1) rounds[i === 0 ? 1 : i - 1].push(...rounds.splice(i, 1)[0]);

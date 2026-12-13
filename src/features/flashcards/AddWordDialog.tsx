@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { ensureDeckSettings, fetchStatRows } from './api';
 import { DEFAULT_SETTINGS, inScope } from './decks';
 import FichaPicker from './FichaPicker';
-import { groupMazos, mazoOf, openFicha } from './fichas';
+import { fichaName, groupMazos, isNumbered, mazoOf, openFicha } from './fichas';
 
 const DEFAULT_MAZO = 'Confusas';
 const field = 'w-full rounded-2xl border border-slate-200 bg-transparent p-3 outline-none focus:border-sky-400 dark:border-slate-600';
@@ -31,8 +31,8 @@ export default function AddWordDialog({
   const target = chosen ?? (mazos ? openFicha(DEFAULT_MAZO, mazos.get(DEFAULT_MAZO)) : null);
 
   const save = useMutation({
-    mutationFn: async (deck: string) => {
-      const mazo = mazoOf(deck);
+    mutationFn: async (chosenDeck: string) => {
+      const mazo = mazoOf(chosenDeck);
       // No se repite la palabra en ninguna ficha del mismo mazo
       const same = await supabase
         .from('flashcards')
@@ -41,6 +41,11 @@ export default function AddWordDialog({
       if (same.error) throw same.error;
       const found = same.data?.find((c) => inScope(c.deck as string | null, mazo));
       if (found) return { added: false, deck: found.deck as string };
+
+      // Una ficha nueva toma el nombre de su primera palabra
+      const fichas = mazos?.get(mazo)?.fichas.map((f) => f.name) ?? [];
+      const isNew = isNumbered(chosenDeck) && !fichas.includes(chosenDeck);
+      const deck = isNew ? fichaName(mazo, front, fichas) : chosenDeck;
 
       const { error } = await supabase.from('flashcards').insert({ front: front.trim(), back: back.trim(), deck, audio_ref: audio });
       if (error) throw error;
