@@ -23,6 +23,7 @@ import StatsPage from '@/features/stats/StatsPage';
 import ProfilePage from '@/features/profile/ProfilePage';
 import FlashcardsPage from '@/features/flashcards/FlashcardsPage';
 import StudyPage from '@/features/flashcards/StudyPage';
+import PairsEditorPage from '@/features/flashcards/PairsEditorPage';
 import BooksPage from '@/features/books/BooksPage';
 import BookReaderPage from '@/features/books/BookReaderPage';
 
@@ -79,6 +80,7 @@ export default function App() {
       </Route>
       <Route path="practice/:examId" element={<PracticePage />} />
       <Route path="flashcards/study" element={<StudyPage />} />
+      <Route path="flashcards/editor" element={<PairsEditorPage />} />
       <Route path="books/:bookId" element={<BookReaderPage />} />
       <Route path="results" element={<ResultsPage />} />
       <Route path="suggestion" element={<SuggestionPage />} />
