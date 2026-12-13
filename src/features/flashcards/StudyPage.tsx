@@ -10,7 +10,8 @@ import { isMissingColumn } from './columns';
 import { buildStudyQueue } from './api';
 import { isNewCard } from './decks';
 import { pickNext, type LearningEntry } from './studySession';
-import { formatCardText, splitRefs, type CardLine } from './media';
+import { formatCardText, parseVocabCard, splitRefs, type CardLine } from './media';
+import VocabCardView from './VocabCardView';
 import type { StudyCard } from './types';
 
 const RATINGS: { value: Rating; label: string; className: string }[] = [
@@ -117,6 +118,8 @@ export default function StudyPage() {
   const frontAudios = useMemo(() => splitRefs(card?.audio_ref), [card]);
   const backAudios = useMemo(() => splitRefs(card?.back_audio_ref), [card]);
   const backLines = useMemo(() => (card ? formatCardText(card.back) : []), [card]);
+
+  const vocab = useMemo(() => (card ? parseVocabCard(card.back) : null), [card]);
 
   // Audios del frente al mostrar la ficha; los del reverso al voltearla (si hay varios, suenan uno tras otro)
   useEffect(() => {
@@ -245,41 +248,60 @@ export default function StudyPage() {
           {/* Zona de la ficha: ocupa el espacio que sobra y solo ella se desplaza si no cabe */}
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <div className="my-auto space-y-4 rounded-3xl bg-white px-5 py-6 shadow-sm dark:bg-slate-800">
-              {/* Frente: al voltear queda arriba, pequeño, como recordatorio de la pregunta */}
-              {card.front && (
-                <p
-                  className={
-                    flipped
-                      ? 'whitespace-pre-wrap text-center text-sm font-semibold text-slate-400'
-                      : 'whitespace-pre-wrap text-center text-2xl font-bold'
+              {vocab ? (
+                <VocabCardView
+                  key={seq}
+                  card={vocab}
+                  flipped={flipped}
+                  wordAudios={frontAudios}
+                  sentenceAudios={backAudios}
+                  image={
+                    (card.back_imagen_ref || card.imagen_ref) && (
+                      <div className="flex justify-center">
+                        <QuestionImage src={(card.back_imagen_ref || card.imagen_ref)!} maxHeight="max-h-[28dvh]" />
+                      </div>
+                    )
                   }
-                >
-                  {card.front}
-                </p>
-              )}
+                />
+              ) : (
+                <>
+                {/* Frente: al voltear queda arriba, pequeño, como recordatorio de la pregunta */}
+                {card.front && (
+                  <p
+                    className={
+                      flipped
+                        ? 'whitespace-pre-wrap text-center text-sm font-semibold text-slate-400'
+                        : 'whitespace-pre-wrap text-center text-2xl font-bold'
+                    }
+                  >
+                    {card.front}
+                  </p>
+                )}
 
-              {!flipped && card.imagen_ref && (
-                <div className="flex justify-center">
-                  <QuestionImage src={card.imagen_ref} maxHeight="max-h-[40dvh]" />
-                </div>
-              )}
-              {flipped && (card.back_imagen_ref || card.imagen_ref) && (
-                <div className="flex justify-center">
-                  <QuestionImage src={(card.back_imagen_ref || card.imagen_ref)!} maxHeight="max-h-[28dvh]" />
-                </div>
-              )}
+                {!flipped && card.imagen_ref && (
+                  <div className="flex justify-center">
+                    <QuestionImage src={card.imagen_ref} maxHeight="max-h-[40dvh]" />
+                  </div>
+                )}
+                {flipped && (card.back_imagen_ref || card.imagen_ref) && (
+                  <div className="flex justify-center">
+                    <QuestionImage src={(card.back_imagen_ref || card.imagen_ref)!} maxHeight="max-h-[28dvh]" />
+                  </div>
+                )}
 
-              {/* Un botón por audio, todos del mismo tamaño */}
-              {(frontAudios.length > 0 || (flipped && backAudios.length > 0)) && (
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  {frontAudios.map((ref) => (
-                    <AudioButton key={ref} src={ref} />
-                  ))}
-                  {flipped && backAudios.map((ref) => <AudioButton key={ref} src={ref} />)}
-                </div>
-              )}
+                {/* Un botón por audio, todos del mismo tamaño */}
+                {(frontAudios.length > 0 || (flipped && backAudios.length > 0)) && (
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    {frontAudios.map((ref) => (
+                      <AudioButton key={ref} src={ref} />
+                    ))}
+                    {flipped && backAudios.map((ref) => <AudioButton key={ref} src={ref} />)}
+                  </div>
+                )}
 
-              {flipped && backLines.length > 0 && <CardBack lines={backLines} />}
+                {flipped && backLines.length > 0 && <CardBack lines={backLines} />}
+                </>
+              )}
             </div>
           </div>
 

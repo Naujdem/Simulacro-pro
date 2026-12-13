@@ -60,3 +60,59 @@ export function formatCardText(text: string): CardLine[] {
   });
   return out;
 }
+
+/* ───────────── Fichas de vocabulario (mazos tipo "4000 Essential English Words") ───────────── */
+
+export interface VocabCard {
+  word: string;
+  phonetic: string;
+  translation: string;
+  definition: string;
+  example: string;
+  definitionEs: string;
+  exampleEs: string;
+}
+
+// Pronunciación: [a], /a/, "[a], [b]" o "UK /a/ US /b/"
+const SOUNDS_RE = /^(?:(?:noun|verb)\s+)?(?:U[KS][\s\u200b]*)?[[/].*[\]/]$/;
+
+/**
+ * Reconoce un reverso con palabra, pronunciación, traducción, "definición → ejemplo" en inglés y lo mismo
+ * en español. Se lee del texto ya guardado, así sirve para fichas importadas sin volver a importarlas.
+ * Devuelve null si la ficha no tiene esa forma.
+ */
+export function parseVocabCard(back: string): VocabCard | null {
+  const lines = back.split('\n').map((l) => l.trim());
+  // Lo que venga desde "Word:" es la fila de audios de la plantilla
+  const labels = lines.indexOf('Word:');
+  if (labels >= 0) lines.length = labels;
+  while (lines.length && !lines.at(-1)) lines.pop();
+
+  const at = lines.findIndex((l) => SOUNDS_RE.test(l));
+  if (at < 1) return null;
+  const word = lines.slice(0, at).filter(Boolean).join(' ');
+  let last = at; // algunas traen una línea para el sustantivo y otra para el verbo
+  while (SOUNDS_RE.test(lines[last + 1] ?? '')) last++;
+  const rest = lines.slice(last + 1).join('\n').trim();
+  const end = rest.indexOf('\n');
+  if (end < 0) return null;
+
+  // El último párrafo es el español; todo lo anterior, el inglés
+  const body = rest.slice(end + 1).trim();
+  const blank = body.lastIndexOf('\n\n');
+  if (blank < 0) return null;
+  const english = body.slice(0, blank).split('→').map((p) => p.trim()).filter(Boolean);
+  const spanish = body.slice(blank).split('→').map((p) => p.trim()).filter(Boolean);
+  if (english.length < 2 || spanish.length < 2) return null;
+
+  const card = {
+    word,
+    phonetic: lines.slice(at, last + 1).join('\n'),
+    translation: rest.slice(0, end).trim(),
+    definition: english[0],
+    example: english.slice(1).join('\n'),
+    definitionEs: spanish[0],
+    exampleEs: spanish.slice(1).join('\n'),
+  };
+  return Object.values(card).every(Boolean) ? card : null;
+}

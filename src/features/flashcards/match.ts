@@ -1,4 +1,5 @@
 // Lógica del juego "Unir": armar rondas y decidir qué palabras repetir.
+import { parseVocabCard } from './media';
 import { wordKey, type Pair } from './pairs';
 
 export const ROUND_SIZE = 6;
@@ -9,8 +10,10 @@ export function playablePairs(cards: Pair[]): Pair[] {
   const seen = new Set<string>();
   const out: Pair[] = [];
   for (const c of cards) {
-    const front = c.front.trim();
-    const back = (c.back ?? '').trim();
+    // En las fichas de vocabulario se une solo la palabra con su traducción
+    const vocab = parseVocabCard(c.back ?? '');
+    const front = vocab?.word ?? c.front.trim();
+    const back = vocab?.translation ?? (c.back ?? '').trim();
     const k = wordKey(front);
     if (!front || !back || front.length > MAX_LENGTH || back.length > MAX_LENGTH || seen.has(k)) continue;
     seen.add(k);

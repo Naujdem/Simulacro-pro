@@ -1,3 +1,4 @@
+import { parseVocabCard } from './media';
 import { describe, expect, it } from 'vitest';
 import { buildRounds, distance, playablePairs, ROUND_SIZE } from './match';
 
@@ -27,5 +28,25 @@ describe('juego Unir', () => {
     const words = ['lean', 'lead', 'window', 'guitar', 'orange', 'purple', 'kitchen', 'monkey', 'river', 'pencil', 'garden', 'bridge'];
     const rounds = buildRounds(words.map(pair), () => 0.999); // sin mezclar
     expect(rounds[0].map((p) => p.front)).toContain('lead');
+  });
+});
+
+describe('fichas de vocabulario importadas', () => {
+  const back =
+    "agree\n\n[ə'griː]\n\nestar de acuerdo\n\nTo agree is to say yes.→  A: It is good.\n     B: I agree.\n\n    Estar de acuerdo es decir sí. → A: Es bueno. B: De acuerdo.\n\nWord:\n\nMeaning:\n\nExample:";
+
+  it('separa palabra, traducción, frases y sus traducciones', () => {
+    expect(parseVocabCard(back)).toMatchObject({
+      word: 'agree',
+      translation: 'estar de acuerdo',
+      definition: 'To agree is to say yes.',
+      example: 'A: It is good.\nB: I agree.',
+      definitionEs: 'Estar de acuerdo es decir sí.',
+    });
+    expect(parseVocabCard('una respuesta normal')).toBeNull();
+  });
+
+  it('en Unir usa solo la palabra y su traducción', () => {
+    expect(playablePairs([{ front: "agree\n\n[ə'griː]\n\nWord:", back }])).toEqual([{ front: 'agree', back: 'estar de acuerdo' }]);
   });
 });
