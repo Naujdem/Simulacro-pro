@@ -508,6 +508,11 @@ function DeckDetail({
         >
           + Nueva Ficha
         </button>
+        {node.hasCards && node.own.total > 1 && (
+          <Link to={`/flashcards/match?deck=${encodeURIComponent(name)}`} className="rounded-2xl bg-violet-500 px-4 py-2 text-sm font-bold text-white">
+            🔗 Unir
+          </Link>
+        )}
         {!isNone && (
           <Link
             to={`/flashcards/editor?deck=${encodeURIComponent(name)}`}
