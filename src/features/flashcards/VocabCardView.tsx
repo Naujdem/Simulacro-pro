@@ -37,8 +37,8 @@ export default function VocabCardView({ card, flipped, wordAudios, sentenceAudio
       {flipped && (
         <>
           {image}
-          <Sentence label="Significado" text={card.definition} audio={paired ? sentenceAudios[0] : undefined} />
-          <Sentence label="Ejemplo" text={card.example} audio={paired ? sentenceAudios[1] : undefined} />
+          <Sentence label="Significado" text={card.definition} translation={spanish ? card.definitionEs : undefined} audio={paired ? sentenceAudios[0] : undefined} />
+          <Sentence label="Ejemplo" text={card.example} translation={spanish ? card.exampleEs : undefined} audio={paired ? sentenceAudios[1] : undefined} />
           {!paired && sentenceAudios.length > 0 && (
             <div className="flex flex-wrap justify-center gap-3">
               {sentenceAudios.map((ref) => (
@@ -47,14 +47,9 @@ export default function VocabCardView({ card, flipped, wordAudios, sentenceAudio
             </div>
           )}
 
-          {spanish ? (
-            <div className="space-y-2 text-left text-[15px] leading-snug text-slate-500 dark:text-slate-400">
-              <p className="whitespace-pre-line">{card.definitionEs}</p>
-              <p className="whitespace-pre-line italic">{card.exampleEs}</p>
-            </div>
-          ) : (
+          {!spanish && (
             <button onClick={() => setSpanish(true)} className="w-full text-sm font-bold text-sky-500">
-              Ver traducción de las frases
+              Ver traducción
             </button>
           )}
         </>
@@ -63,7 +58,7 @@ export default function VocabCardView({ card, flipped, wordAudios, sentenceAudio
   );
 }
 
-function Sentence({ label, text, audio }: { label: string; text: string; audio?: string }) {
+function Sentence({ label, text, translation, audio }: { label: string; text: string; translation?: string; audio?: string }) {
   return (
     <div className="flex items-start gap-3 rounded-2xl bg-slate-50 p-3 text-left dark:bg-slate-900/50">
       <div className="min-w-0 flex-1">
@@ -71,6 +66,11 @@ function Sentence({ label, text, audio }: { label: string; text: string; audio?:
         <p lang="en" className="whitespace-pre-line text-base leading-snug">
           {text}
         </p>
+        {translation && (
+          <p className="mt-2 whitespace-pre-line border-l-2 border-sky-400 pl-3 text-[15px] leading-snug text-slate-500 dark:text-slate-400">
+            {translation}
+          </p>
+        )}
       </div>
       {audio && <AudioButton src={audio} size="sm" />}
     </div>
