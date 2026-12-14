@@ -54,4 +54,26 @@ describe('volver a la pregunta anterior', () => {
     act(() => byText('Siguiente')!.click());
     expect(onForward).toHaveBeenCalled();
   });
+
+  it('se puede ocultar y volver a mostrar la respuesta marcada y la correcta', () => {
+    act(() =>
+      root.render(
+        <QuestionCard
+          question={q}
+          examId="e1"
+          onNext={vi.fn()}
+          review={{ response: { type: 'true_false', value: false }, correct: false, onTag: vi.fn(), onForward: vi.fn() }}
+        />,
+      ),
+    );
+    expect(host.textContent).toContain('Respuesta correcta');
+    act(() => byText('Ocultar respuesta')!.click());
+    expect(host.textContent).not.toContain('Respuesta correcta');
+    expect(host.textContent).not.toContain('Incorrecto');
+    expect(byText('Verdadero')!.className).not.toContain('border-green');
+    expect(byText('Falso')!.className).not.toContain('border-red');
+    act(() => byText('Mostrar respuesta')!.click());
+    expect(host.textContent).toContain('Respuesta correcta');
+    expect(byText('Falso')!.className).toContain('border-red');
+  });
 });
