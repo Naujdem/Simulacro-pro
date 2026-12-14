@@ -1,7 +1,8 @@
 // Repara los audios de mazos importados cuando la app solo guardaba un audio por lado: quedaba el de la
-// palabra repetido y faltaban los de significado y ejemplo. No toca el texto ni el progreso.
+// palabra repetido y faltaban los de significado y ejemplo. También añade la traducción oculta que no se
+// importaba. No toca el progreso.
 import type { AnkiCard } from './ankiParser';
-import { joinRefs, splitRefs } from './media';
+import { joinRefs, splitHint, splitRefs } from './media';
 
 export interface SavedAudio {
   id: string;
@@ -18,7 +19,9 @@ export interface Repair {
 
 const key = (front: string, back: string | null) => `${front}\x1f${back ?? ''}`.replace(/[^\S\x1f]+/g, ' ').trim();
 
-const needsRepair = (card: SavedAudio, source: AnkiCard) => {
+export const needsText = (card: SavedAudio, source: AnkiCard) => !!splitHint(source.back).hint && !splitHint(card.back ?? '').hint;
+
+const needsAudio = (card: SavedAudio, source: AnkiCard) => {
   const front = splitRefs(card.audio_ref);
   const back = splitRefs(card.back_audio_ref);
   return (
@@ -28,14 +31,14 @@ const needsRepair = (card: SavedAudio, source: AnkiCard) => {
 
 /** Empareja por el texto (frente y reverso) y separa las fichas a las que les faltan audios. */
 export function planRepair(saved: SavedAudio[], anki: AnkiCard[]): { matched: number; repairs: Repair[] } {
-  const byText = new Map(anki.map((c) => [key(c.front, c.back), c]));
+  const byText = new Map(anki.map((c) => [key(c.front, splitHint(c.back).body), c]));
   const repairs: Repair[] = [];
   let matched = 0;
   for (const card of saved) {
-    const source = byText.get(key(card.front, card.back));
+    const source = byText.get(key(card.front, splitHint(card.back ?? '').body));
     if (!source) continue;
     matched++;
-    if (needsRepair(card, source)) repairs.push({ card, source });
+    if (needsAudio(card, source) || needsText(card, source)) repairs.push({ card, source });
   }
   return { matched, repairs };
 }
@@ -47,11 +50,14 @@ export function planRepair(saved: SavedAudio[], anki: AnkiCard[]): { matched: nu
 export async function repairedRefs(
   { card, source }: Repair,
   upload: (name: string) => Promise<string>,
-): Promise<{ audio_ref: string | null; back_audio_ref: string | null }> {
+): Promise<{ back?: string; audio_ref?: string | null; back_audio_ref?: string | null }> {
+  const text = needsText(card, source) ? { back: source.back } : {};
+  if (!needsAudio(card, source)) return text;
   const front = splitRefs(card.audio_ref);
   const keep = front.length === source.frontAudios.length;
   const refs = (names: string[]) => Promise.all(names.map((n) => (/^https?:\/\//i.test(n) ? n : upload(n))));
   return {
+    ...text,
     audio_ref: joinRefs(keep ? front : await refs(source.frontAudios)),
     back_audio_ref: joinRefs(await refs(source.backAudios)),
   };
