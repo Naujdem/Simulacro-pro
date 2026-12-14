@@ -104,6 +104,9 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
   const [savingTag, setSavingTag] = useState(false);
   const [tagError, setTagError] = useState('');
   const checked = correct !== null;
+  // "Ocultar respuesta": tapa lo que marcaste y la correcta para volver a pensar la pregunta (no cambia tu resultado)
+  const [hideAnswer, setHideAnswer] = useState(false);
+  const reveal = checked && !hideAnswer;
   const check = () => setCorrect(checkAnswer(q, resp));
   const aiRef = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState<'reading' | 'prompt' | null>(null); // texto largo a pantalla completa
@@ -159,11 +162,13 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
     });
   }
 
+  const view = hideAnswer ? emptyResponse(q) : resp;
+
   const optionState = (id: string): S => {
-    if (resp.type !== 'multiple_choice') return 'idle';
-    const sel = resp.selected.includes(id);
+    if (view.type !== 'multiple_choice') return 'idle';
+    const sel = view.selected.includes(id);
     const right = q.answer.correct.includes(id);
-    if (checked) return right ? 'right' : sel ? 'wrong' : 'dim';
+    if (reveal) return right ? 'right' : sel ? 'wrong' : 'dim';
     return sel ? 'selected' : 'idle';
   };
 
@@ -229,6 +234,18 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
               </button>
             </div>
           )}
+          {checked && (
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                aria-pressed={hideAnswer}
+                onClick={() => setHideAnswer((h) => !h)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300"
+              >
+                {hideAnswer ? '👁 Mostrar respuesta' : '🙈 Ocultar respuesta'}
+              </button>
+            </div>
+          )}
           {q.imagen_url && <QuestionImage src={q.imagen_url} className="mb-4" />}
           {q.type === 'transform' && (
             <p className="mb-1 text-sm font-bold text-sky-500 dark:text-sky-300">
@@ -258,12 +275,12 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
             </div>
           )}
 
-          {q.type === 'true_false' && resp.type === 'true_false' && (
+          {q.type === 'true_false' && view.type === 'true_false' && (
             <div className="grid grid-cols-2 gap-3 md:mx-auto md:max-w-xl">
               {([true, false] as const).map((v) => {
-                const sel = resp.value === v;
+                const sel = view.value === v;
                 const right = q.answer.value === v;
-                const s: S = checked ? (right ? 'right' : sel ? 'wrong' : 'dim') : sel ? 'selected' : 'idle';
+                const s: S = reveal ? (right ? 'right' : sel ? 'wrong' : 'dim') : sel ? 'selected' : 'idle';
                 return (
                   <button
                     key={String(v)}
@@ -278,7 +295,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
             </div>
           )}
 
-          {q.type === 'fill_blank' && resp.type === 'fill_blank' && (
+          {q.type === 'fill_blank' && view.type === 'fill_blank' && (
             <p className="text-xl leading-loose">
               {q.prompt.split(/(\{\{\d+\}\})/).map((part, k) => {
                 const m = part.match(/^\{\{(\d+)\}\}$/);
@@ -287,13 +304,13 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
                 return (
                   <input
                     key={k}
-                    value={resp.blanks[i] ?? ''}
+                    value={view.blanks[i] ?? ''}
                     disabled={checked}
                     onChange={(e) =>
-                      setResp({ ...resp, blanks: resp.blanks.map((b, j) => (j === i ? e.target.value : b)) })
+                      setResp({ ...view, blanks: view.blanks.map((b, j) => (j === i ? e.target.value : b)) })
                     }
                     className={`mx-1 w-32 rounded-lg border-b-4 bg-transparent px-2 text-center outline-none ${
-                      checked ? (correct ? 'border-green-500' : 'border-red-500') : 'border-sky-400'
+                      reveal ? (correct ? 'border-green-500' : 'border-red-500') : 'border-sky-400'
                     }`}
                     aria-label={`Espacio ${i + 1}`}
                   />
@@ -302,20 +319,20 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
             </p>
           )}
 
-          {q.type === 'order_words' && resp.type === 'order_words' && (
+          {q.type === 'order_words' && view.type === 'order_words' && (
             <div className="space-y-4">
               <div
                 aria-label="Tu oración"
                 className={`flex min-h-16 flex-wrap gap-2 rounded-2xl border-2 border-dashed p-3 ${
-                  checked ? (correct ? 'border-green-500' : 'border-red-500') : 'border-slate-300 dark:border-slate-600'
+                  reveal ? (correct ? 'border-green-500' : 'border-red-500') : 'border-slate-300 dark:border-slate-600'
                 }`}
               >
-                {!resp.order.length && <span className="text-sm text-slate-400">Toca las palabras en orden…</span>}
-                {resp.order.map((id) => (
+                {!view.order.length && <span className="text-sm text-slate-400">Toca las palabras en orden…</span>}
+                {view.order.map((id) => (
                   <button
                     key={id}
                     disabled={checked}
-                    onClick={() => setResp({ ...resp, order: resp.order.filter((x) => x !== id) })}
+                    onClick={() => setResp({ ...view, order: view.order.filter((x) => x !== id) })}
                     className="rounded-xl border-2 border-sky-400 bg-sky-50 px-3 py-2 font-semibold dark:bg-sky-950"
                   >
                     {q.options!.find((o) => o.id === id)?.text}
@@ -324,12 +341,12 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
               </div>
               <div aria-label="Palabras" className="flex flex-wrap gap-2">
                 {q.options!.map((o) => {
-                  const used = resp.order.includes(o.id);
+                  const used = view.order.includes(o.id);
                   return (
                     <button
                       key={o.id}
                       disabled={checked || used}
-                      onClick={() => setResp({ ...resp, order: [...resp.order, o.id] })}
+                      onClick={() => setResp({ ...view, order: [...view.order, o.id] })}
                       className={`rounded-xl border-2 px-3 py-2 font-semibold ${
                         used
                           ? 'border-slate-200 opacity-30 dark:border-slate-700'
@@ -344,28 +361,28 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
             </div>
           )}
 
-          {(q.type === 'short_answer' || q.type === 'transform') && resp.type === 'short_answer' && (
+          {(q.type === 'short_answer' || q.type === 'transform') && view.type === 'short_answer' && (
             <input
               autoFocus
-              value={resp.text}
+              value={view.text}
               disabled={checked}
               placeholder="Escribe tu respuesta…"
               onChange={(e) => setResp({ type: 'short_answer', text: e.target.value })}
               onKeyDown={(e) => e.key === 'Enter' && isReady(q, resp) && !checked && check()}
               className={`w-full rounded-2xl border-2 bg-transparent p-4 text-lg outline-none ${
-                checked ? (correct ? 'border-green-500' : 'border-red-500') : 'border-slate-300 focus:border-sky-400'
+                reveal ? (correct ? 'border-green-500' : 'border-red-500') : 'border-slate-300 focus:border-sky-400'
               }`}
             />
           )}
 
-          {checked && q.explanation && (
+          {reveal && q.explanation && (
             <div className="mt-6 space-y-1 rounded-2xl border-2 border-sky-300 bg-sky-50 p-3 dark:border-sky-800 dark:bg-sky-950/40">
               <p className="text-sm font-bold">📖 Explicación</p>
               <p className="whitespace-pre-line text-sm">{q.explanation}</p>
             </div>
           )}
 
-          {showAi && (
+          {showAi && !hideAnswer && (
             <div ref={aiRef} className="mt-6 space-y-2 rounded-2xl border-2 border-sky-300 bg-sky-50 p-3 dark:border-sky-800 dark:bg-sky-950/40">
               <p className="text-sm font-bold">¿No te quedó claro? Pide ayuda a la IA</p>
               <AiPanel q={q} examId={examId} />
@@ -392,7 +409,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
       <footer
         aria-live="polite"
         className={`fixed inset-x-0 bottom-0 border-t p-4 pb-[max(1rem,env(safe-area-inset-bottom))] transition-colors ${
-          !checked
+          !reveal
             ? 'bg-white dark:bg-slate-900'
             : correct
               ? 'animate-slideUp bg-green-100 dark:bg-green-950'
@@ -400,7 +417,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
         }`}
       >
         <div className="mx-auto max-w-xl md:max-w-2xl">
-          {checked && (
+          {reveal && (
             <div className="mb-3">
               <p
                 className={`text-lg font-bold ${
