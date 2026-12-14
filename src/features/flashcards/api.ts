@@ -1,7 +1,8 @@
 import { supabase } from '@/lib/supabase';
 import { orLocal } from '@/features/offline/snapshot';
 import { DECK_NONE, isMissingColumn } from './columns';
-import { DEFAULT_SETTINGS, SEP, planStudy, type DeckSettings, type StatRow } from './decks';
+import { DEFAULT_SETTINGS, SEP, inScope, planStudy, type DeckSettings, type StatRow } from './decks';
+import type { DeckWord } from './pairs';
 import type { Flashcard, StudyCard } from './types';
 
 const PAGE = 1000; // Supabase devuelve como máximo 1000 filas por consulta
@@ -169,6 +170,24 @@ export async function deleteDecks(names: (string | null)[]): Promise<void> {
 }
 
 /* ───────────── Lista de fichas de un mazo ───────────── */
+
+/** Palabras de un mazo y de todas sus fichas, para avisar antes de repetir una. */
+export async function fetchMazoWords(mazo: string): Promise<DeckWord[]> {
+  const all: DeckWord[] = [];
+  const like = mazo.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from('flashcards')
+      .select('id,front,deck')
+      .like('deck', like)
+      .order('id')
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...((data ?? []) as DeckWord[]));
+    if ((data ?? []).length < PAGE) break;
+  }
+  return all.filter((w) => inScope(w.deck, mazo));
+}
 
 export const fetchDeckCards = (deck: string | null): Promise<Flashcard[]> =>
   orLocal(() => remoteDeckCards(deck), (s) => s.cards.filter((c) => (c.deck ?? null) === deck));

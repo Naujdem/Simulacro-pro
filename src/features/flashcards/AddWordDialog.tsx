@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { ensureDeckSettings, fetchStatRows } from './api';
+import { ensureDeckSettings, fetchMazoWords, fetchStatRows } from './api';
 import { DEFAULT_SETTINGS, inScope } from './decks';
 import FichaPicker from './FichaPicker';
 import { fichaName, groupMazos, isNumbered, mazoOf, openFicha } from './fichas';
+import { wordKey } from './pairs';
 
 const DEFAULT_MAZO = 'Confusas';
 const field = 'w-full rounded-2xl border border-slate-200 bg-transparent p-3 outline-none focus:border-sky-400 dark:border-slate-600';
@@ -29,6 +30,11 @@ export default function AddWordDialog({
   const stats = useQuery({ queryKey: ['flashcards', 'stats'], queryFn: fetchStatRows });
   const mazos = stats.data ? groupMazos(stats.data.rows.map((r) => r.deck)) : null;
   const target = chosen ?? (mazos ? openFicha(DEFAULT_MAZO, mazos.get(DEFAULT_MAZO)) : null);
+
+  // Aviso antes de añadir: ¿la palabra ya está en alguna ficha de ese mazo?
+  const mazoName = target ? mazoOf(target) : '';
+  const words = useQuery({ queryKey: ['flashcards', 'words', mazoName], queryFn: () => fetchMazoWords(mazoName), enabled: !!mazoName });
+  const repeated = words.data?.find((w) => wordKey(w.front) === wordKey(front))?.deck;
 
   const save = useMutation({
     mutationFn: async (chosenDeck: string) => {
@@ -62,7 +68,7 @@ export default function AddWordDialog({
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
-          if (target && front.trim() && back.trim()) save.mutate(target);
+          if (target && !repeated && front.trim() && back.trim()) save.mutate(target);
         }}
       >
         <h2 className="text-lg font-bold">Añadir a una ficha</h2>
@@ -75,6 +81,11 @@ export default function AddWordDialog({
             <input aria-label="Palabra en inglés" lang="en" value={front} onChange={(e) => setFront(e.target.value)} className={`${field} font-bold`} />
             <input aria-label="Palabra en español" value={back} onChange={(e) => setBack(e.target.value)} className={field} />
             {mazos && target ? <FichaPicker mazos={mazos} value={target} onChange={setChosen} blockFull /> : <p className="text-slate-500">Cargando mazos…</p>}
+            {repeated && (
+              <p role="alert" className="text-sm font-bold text-amber-600">
+                ⚠️ Ya está en {repeated.split('::').join(' › ')}: no se añade repetida.
+              </p>
+            )}
           </>
         )}
         {(save.isError || stats.isError) && <p className="text-sm font-bold text-red-500">No se pudo. Intenta de nuevo.</p>}
@@ -85,7 +96,7 @@ export default function AddWordDialog({
           {!save.data && (
             <button
               type="submit"
-              disabled={save.isPending || !target || !front.trim() || !back.trim()}
+              disabled={save.isPending || !target || !!repeated || !front.trim() || !back.trim()}
               className="flex-1 rounded-2xl bg-sky-500 py-3 font-bold text-white disabled:opacity-50"
             >
               {save.isPending ? 'Guardando…' : 'Añadir'}

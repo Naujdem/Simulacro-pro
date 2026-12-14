@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabase';
-import { cleanDeckName, ensureDeckSettings, fetchDeckCards, fetchStatRows } from './api';
+import { cleanDeckName, ensureDeckSettings, fetchDeckCards, fetchMazoWords, fetchStatRows } from './api';
 import { DEFAULT_SETTINGS } from './decks';
 import FichaPicker from './FichaPicker';
 import { FICHA_SIZE, fichaName, groupMazos, isFicha, isNumbered, mazoOf, openFicha } from './fichas';
-import { parsePairs, wordKey, type Pair } from './pairs';
+import { findRepeat, parsePairs, wordKey, type Pair } from './pairs';
 
 const DEFAULT_DECK = 'Confusas';
 const PAGE_ROWS = 50;
@@ -127,6 +127,8 @@ function Editor({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const busy = useRef(false);
   const target = useRef(deck); // dónde se guarda; cambia cuando una ficha nueva recibe nombre
+  const mazo = mazoOf(deck);
+  const words = useQuery({ queryKey: ['flashcards', 'words', mazo], queryFn: () => fetchMazoWords(mazo) });
 
   const dirtyCount = rows.filter(isDirty).length;
 
@@ -191,9 +193,14 @@ function Editor({
     const done = new Map<number, Row>(); // filas ya guardadas
     const skipped = new Set<number>(); // palabras nuevas que ya existían
     try {
-      const known = new Set(rows.filter((r) => r.saved).map((r) => wordKey(r.saved!.front)));
+      // No se repite la palabra en ninguna ficha del mazo (se consulta de nuevo por si cambió)
+      const news = changed.filter((r) => !r.id).sort((a, b) => a.key - b.key); // queda la que escribiste primero
+      const known = new Set([
+        ...rows.filter((r) => r.id).map((r) => wordKey(r.front)),
+        ...(news.length ? (await fetchMazoWords(mazo)).filter((w) => !rows.some((r) => r.id === w.id)).map((w) => wordKey(w.front)) : []),
+      ]);
       const fresh: Row[] = [];
-      for (const r of changed.filter((r) => !r.id)) {
+      for (const r of news) {
         const k = wordKey(r.front);
         if (known.has(k)) skipped.add(r.key);
         else {
@@ -243,7 +250,7 @@ function Editor({
         ok: true,
         text:
           `Guardadas: ${done.size}.` +
-          (skipped.size ? ` Sin duplicar (ya estaban en el mazo): ${skipped.size}.` : ''),
+          (skipped.size ? ` Sin duplicar (ya estaban): ${skipped.size}.` : ''),
       });
     } catch {
       setMsg({ ok: false, text: 'No se pudo guardar todo. Lo que falta sigue aquí: intenta de nuevo.' });
@@ -289,8 +296,13 @@ function Editor({
       )}
 
       <ul className="space-y-3">
-        {rows.slice(0, visible).map((r) => (
-          <li key={r.key} className="flex items-start gap-2 rounded-2xl bg-white p-3 shadow-sm dark:bg-slate-800">
+        {rows.slice(0, visible).map((r) => {
+          const repeat = findRepeat(r, rows, words.data ?? [], target.current);
+          return (
+          <li
+            key={r.key}
+            className={`flex items-start gap-2 rounded-2xl bg-white p-3 shadow-sm dark:bg-slate-800 ${repeat ? 'ring-2 ring-amber-500' : ''}`}
+          >
             <div className="min-w-0 flex-1">
               <textarea
                 rows={r.front.split('\n').length}
@@ -312,12 +324,24 @@ function Editor({
                 autoCapitalize="off"
                 className={field}
               />
+              {repeat && (
+                <p role="alert" className="px-1 pt-1 text-xs font-bold text-amber-600">
+                  ⚠️{' '}
+                  {repeat === 'lista'
+                    ? 'Ya la escribiste en esta lista'
+                    : repeat === target.current
+                      ? 'Ya está en esta ficha'
+                      : `Ya está en ${repeat.split('::').join(' › ')}`}
+                  {r.id ? '.' : ': no se guardará repetida.'}
+                </p>
+              )}
             </div>
             <button aria-label="Eliminar pareja" disabled={saving} onClick={() => void removeRow(r)} className="px-1 text-lg disabled:opacity-50">
               🗑️
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
 
       {rows.length > visible && (
