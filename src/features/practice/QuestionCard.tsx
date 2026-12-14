@@ -22,6 +22,10 @@ type Props = {
   /** Si se pasa, aparece el botón de saltar junto a "Comprobar" (solo antes de comprobar la respuesta). */
   onSkip?: () => void;
   skipLabel?: string;
+  /** Si se pasa, aparece la flecha para ver la pregunta anterior (antes de comprobar). */
+  onBack?: () => void;
+  /** Pregunta ya respondida que se vuelve a mirar: no se puede contestar otra vez, solo cambiar Bien/Excelente. */
+  review?: { response: Response; correct: boolean; tag?: QuestionTag; onTag: (tag: QuestionTag) => void; onForward: () => void };
   /** Si se pasa, aparece "Editar pregunta": corrige la pregunta en el simulacro sin salir de la práctica. Recibe la pregunta ya guardada. */
   onEdited?: (q: Question) => void;
 };
@@ -76,20 +80,34 @@ const styles = {
 } as const;
 type S = keyof typeof styles;
 
-export function QuestionCard({ question, examId, onNext, aiHelp = false, reading = null, anonymous = false, onSkip, skipLabel = 'Saltar', onEdited }: Props) {
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Pregunta anterior"
+      className="shrink-0 rounded-2xl border-2 border-slate-300 px-5 py-4 text-base font-bold text-slate-600 active:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:active:bg-slate-800"
+    >
+      ←
+    </button>
+  );
+}
+
+export function QuestionCard({ question, examId, onNext, aiHelp = false, reading = null, anonymous = false, onSkip, skipLabel = 'Saltar', onEdited, onBack, review }: Props) {
   // Opciones mezcladas: cada vez que se abre la pregunta (se monta la tarjeta) quedan en otro orden; los ids no cambian
   const [seed] = useState(() => Math.floor(Math.random() * 4294967296));
   const [shuffle] = useState(loadShuffleOptions);
   const q = useMemo(() => (shuffle ? shuffleQuestion(question, seed) : question), [question, seed, shuffle]);
-  const [resp, setResp] = useState<Response>(() => emptyResponse(q)); // usar key={q.id} en el padre
-  const [correct, setCorrect] = useState<boolean | null>(null);
+  // usar key={q.id} en el padre
+  const [resp, setResp] = useState<Response>(() => (review && review.response.type !== 'skipped' ? review.response : emptyResponse(q)));
+  const [correct, setCorrect] = useState<boolean | null>(review ? review.correct : null);
   const [savingTag, setSavingTag] = useState(false);
   const [tagError, setTagError] = useState('');
   const checked = correct !== null;
   const check = () => setCorrect(checkAnswer(q, resp));
   const aiRef = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState<'reading' | 'prompt' | null>(null); // texto largo a pantalla completa
-  const showAi = aiHelp && checked && correct === false;
+  const showAi = aiHelp && !review && checked && correct === false;
   const [editing, setEditing] = useState(false);
 
   // Si editas una pregunta ya respondida (por ejemplo, corriges cuál era la correcta), tu respuesta se conserva y se vuelve a calificar
@@ -116,7 +134,10 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
     setTagError('');
     try {
       await saveQuestionTag(q.id, examId, tag);
-      onNext(resp, correct, tag);
+      if (review) {
+        review.onTag(tag);
+        setSavingTag(false);
+      } else onNext(resp, correct, tag);
     } catch (e) {
       setTagError((e as Error).message || 'No se pudo guardar la etiqueta');
       setSavingTag(false);
@@ -386,7 +407,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
                   correct ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'
                 }`}
               >
-                {correct ? '¡Correcto! 🎉' : 'Incorrecto'}
+                {review?.response.type === 'skipped' ? 'La dejaste en blanco' : correct ? '¡Correcto! 🎉' : 'Incorrecto'}
               </p>
               {!correct && (
                 <p className="text-sm">
@@ -395,8 +416,38 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
               )}
             </div>
           )}
-          {!checked ? (
+          {review ? (
+            <div className="space-y-3">
+              {correct && (
+                <div className="grid grid-cols-2 gap-2">
+                  {TAGS.map((t) => (
+                    <button
+                      key={t.id}
+                      disabled={savingTag}
+                      aria-pressed={review.tag === t.id}
+                      onClick={() => pickTag(t.id)}
+                      className={`rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-50 ${t.className} ${review.tag === t.id ? 'ring-4 ring-slate-500 dark:ring-white' : 'opacity-60'}`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {tagError && <p className="text-center text-xs font-bold text-red-600">{tagError}</p>}
+              <div className="flex gap-3">
+                {onBack && <BackButton onClick={onBack} />}
+                <button
+                  onClick={review.onForward}
+                  disabled={savingTag}
+                  className="min-w-0 flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold text-white active:bg-sky-600 disabled:opacity-50"
+                >
+                  Siguiente →
+                </button>
+              </div>
+            </div>
+          ) : !checked ? (
             <div className="flex gap-3">
+              {onBack && <BackButton onClick={onBack} />}
               {onSkip && (
                 <button
                   onClick={onSkip}
