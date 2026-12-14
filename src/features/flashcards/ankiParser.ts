@@ -1,4 +1,5 @@
 import he from 'he';
+import { joinHints } from './media';
 
 /*
  * Lector de colecciones de Anki (collection.anki2 / collection.anki21).
@@ -121,6 +122,8 @@ interface RenderCtx {
   deck: string;
   cardName: string;
   modelName: string;
+  /** Aquí se juntan los campos {{hint:…}}, que no se ven hasta tocarlos. */
+  hints?: Map<string, string>;
 }
 
 function applyConditionals(tpl: string, fields: Record<string, string>): string {
@@ -169,7 +172,8 @@ export function renderTemplate(tpl: string, ctx: RenderCtx): string {
           value = htmlToText(value);
           break;
         case 'hint':
-          return ''; // en Anki es un enlace "mostrar pista"
+          if (!fieldIsEmpty(value)) ctx.hints?.set(name, value);
+          return ''; // en Anki es un enlace "mostrar pista": se guarda aparte
         case 'type':
           // "Escribe la respuesta": en la pregunta no se muestra; en la respuesta, el texto correcto.
           if (ctx.question) return '';
@@ -191,7 +195,7 @@ export function renderCardHtml(
   ord: number,
   fields: Record<string, string>,
   extra: { tags: string; deck: string },
-): { frontHtml: string; backHtml: string } {
+): { frontHtml: string; backHtml: string; hints: { name: string; html: string }[] } {
   const tmpl = (model.type === 1 ? model.tmpls[0] : model.tmpls.find((t) => t.ord === ord)) ?? model.tmpls[0];
   const base = {
     fields,
@@ -201,13 +205,14 @@ export function renderCardHtml(
     cardName: tmpl?.name ?? '',
     modelName: model.name,
   };
-  const frontHtml = renderTemplate(tmpl?.qfmt ?? '', { ...base, frontSide: '', question: true });
+  const hints = new Map<string, string>();
+  const frontHtml = renderTemplate(tmpl?.qfmt ?? '', { ...base, hints, frontSide: '', question: true });
 
-  const answer = renderTemplate(tmpl?.afmt ?? '', { ...base, frontSide: FRONT_MARK, question: false });
+  const answer = renderTemplate(tmpl?.afmt ?? '', { ...base, hints, frontSide: FRONT_MARK, question: false });
   const pieces = answer.split(ANSWER_HR_RE);
   const afterHr = pieces.length > 1 ? pieces.slice(1).join('') : '';
   const backHtml = (afterHr.trim() ? afterHr : answer).split(FRONT_MARK).join('');
-  return { frontHtml, backHtml };
+  return { frontHtml, backHtml, hints: [...hints].map(([name, html]) => ({ name, html })) };
 }
 
 /* ───────────── Colección ───────────── */
@@ -257,10 +262,11 @@ export function readAnkiCollection(db: SqlDb): AnkiCollection {
 
     let frontHtml: string;
     let backHtml: string;
+    let hints: { name: string; html: string }[] = [];
     if (model && model.tmpls?.length) {
       const fields: Record<string, string> = {};
       model.flds.forEach((f) => (fields[f.name] = values[f.ord] ?? ''));
-      ({ frontHtml, backHtml } = renderCardHtml(model, num(ord), fields, { tags: String(tags ?? '').trim(), deck }));
+      ({ frontHtml, backHtml, hints } = renderCardHtml(model, num(ord), fields, { tags: String(tags ?? '').trim(), deck }));
     } else {
       // Tipo de nota desconocido (colección dañada): mejor esfuerzo con los dos primeros campos.
       frontHtml = values[0] ?? '';
@@ -280,7 +286,10 @@ export function readAnkiCollection(db: SqlDb): AnkiCollection {
     cards.push({
       deck,
       front: frontText,
-      back: htmlToText(backHtml),
+      back: joinHints(
+        htmlToText(backHtml),
+        hints.map((h) => ({ name: h.name, text: htmlToText(h.html) })).filter((h) => h.text),
+      ),
       frontImage: front.images[0] ?? null,
       backImage: back.images[0] ?? null,
       frontAudios: [...new Set(front.audios)],

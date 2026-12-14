@@ -11,8 +11,9 @@ import { isMissingColumn } from './columns';
 import { buildStudyQueue } from './api';
 import { isNewCard } from './decks';
 import { pickNext, type LearningEntry } from './studySession';
-import { formatCardText, parseVocabCard, splitRefs, type CardLine } from './media';
+import { formatCardText, parseNumberedCard, parseVocabCard, splitHint, splitRefs, type CardLine } from './media';
 import VocabCardView from './VocabCardView';
+import NumberedCardView, { HiddenTranslation } from './NumberedCardView';
 import AddWordDialog from './AddWordDialog';
 import type { StudyCard } from './types';
 
@@ -128,9 +129,11 @@ export default function StudyPage() {
   const frontAudios = useMemo(() => splitRefs(card?.audio_ref), [card]);
   // Un audio que ya está en el frente no se repite en el reverso
   const backAudios = useMemo(() => splitRefs(card?.back_audio_ref).filter((r) => !frontAudios.includes(r)), [card, frontAudios]);
-  const backLines = useMemo(() => (card ? formatCardText(card.back) : []), [card]);
+  const backLines = useMemo(() => (card ? formatCardText(splitHint(card.back).body) : []), [card]);
+  const hint = useMemo(() => (card ? splitHint(card.back).hint : ''), [card]);
 
-  const vocab = useMemo(() => (card ? parseVocabCard(card.back) : null), [card]);
+  const vocab = useMemo(() => (card ? parseVocabCard(splitHint(card.back).body) : null), [card]);
+  const numbered = useMemo(() => (card && !vocab ? parseNumberedCard(splitHint(card.back).body) : null), [card, vocab]);
 
   // Audios del frente al mostrar la ficha; los del reverso al voltearla (si hay varios, suenan uno tras otro)
   useEffect(() => {
@@ -281,6 +284,23 @@ export default function StudyPage() {
                     )
                   }
                 />
+              ) : numbered ? (
+                <NumberedCardView
+                  key={seq}
+                  word={card.front}
+                  card={numbered}
+                  hint={hint}
+                  flipped={flipped}
+                  frontAudios={frontAudios}
+                  backAudios={backAudios}
+                  image={
+                    (card.back_imagen_ref || card.imagen_ref) && (
+                      <div className="flex justify-center">
+                        <QuestionImage src={(card.back_imagen_ref || card.imagen_ref)!} maxHeight="max-h-[28dvh]" />
+                      </div>
+                    )
+                  }
+                />
               ) : (
                 <>
                 {/* Frente: al voltear queda arriba, pequeño, como recordatorio de la pregunta */}
@@ -318,6 +338,7 @@ export default function StudyPage() {
                 )}
 
                 {flipped && backLines.length > 0 && <CardBack lines={backLines} />}
+                {flipped && hint && <HiddenTranslation key={seq} text={hint} />}
                 </>
               )}
             </div>
@@ -352,7 +373,7 @@ export default function StudyPage() {
       {adding && card && (
         <AddWordDialog
           word={vocab?.word ?? card.front}
-          translation={vocab?.translation ?? card.back}
+          translation={vocab?.translation ?? numbered?.definitions[0].replace(/^\d+[.)]\s*(\([^)]*\)\s*)?/, '') ?? splitHint(card.back).body}
           audio={frontAudios[0] ?? null}
           onClose={() => setAdding(false)}
         />

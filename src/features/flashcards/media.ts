@@ -116,3 +116,42 @@ export function parseVocabCard(back: string): VocabCard | null {
   };
   return Object.values(card).every(Boolean) ? card : null;
 }
+
+/* ───────────── Traducción oculta ({{hint:…}} de Anki) ───────────── */
+
+// Se guarda al final del reverso, detrás de una línea "▸ Nombre del campo".
+const HINT_RE = /(?:^|\n)▸ [^\n]*(?=\n|$)/;
+
+export function joinHints(body: string, hints: { name: string; text: string }[]): string {
+  return [body, ...hints.map((h) => `▸ ${h.name}\n${h.text}`)].filter(Boolean).join('\n\n');
+}
+
+export function splitHint(back: string): { body: string; hint: string } {
+  const m = HINT_RE.exec(back);
+  if (!m) return { body: back, hint: '' };
+  return {
+    body: back.slice(0, m.index).trimEnd(),
+    hint: back.slice(m.index).replace(/^▸ [^\n]*$/gm, '').replace(/\n{2,}/g, '\n').trim(),
+  };
+}
+
+/* ───────────── Definiciones numeradas + frase de ejemplo ───────────── */
+
+export interface NumberedCard {
+  definitions: string[];
+  example: string;
+}
+
+/** "1. (adj.) Leve…", "2. (adj.) Poco importante…" y una frase entre comillas. Null si no tiene esa forma. */
+export function parseNumberedCard(body: string): NumberedCard | null {
+  const lines = formatCardText(body).map((l) => l.text);
+  if (!/^\d+[.)]\s/.test(lines[0] ?? '')) return null;
+  const at = lines.findIndex((l) => /^["“«]/.test(l));
+  if (at < 1) return null;
+  const definitions: string[] = [];
+  for (const line of lines.slice(0, at)) {
+    if (/^\d+[.)]\s/.test(line)) definitions.push(line);
+    else definitions[definitions.length - 1] += ` ${line}`;
+  }
+  return { definitions, example: lines.slice(at).join('\n') };
+}

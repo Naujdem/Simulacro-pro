@@ -99,7 +99,7 @@ export default function AudioRepair() {
       setMsg({
         ok: !failed,
         text: !repairs.length
-          ? `Las ${matched} fichas de ese mazo ya tienen todos sus audios.`
+          ? `Las ${matched} fichas de ese mazo ya tienen todos sus audios y su traducción.`
           : `Listo: ${fixed} fichas reparadas.${failed ? ` ${failed} fallaron: elige el archivo otra vez para seguir.` : ''}`,
       });
       await qc.invalidateQueries({ queryKey: ['flashcards'] });
@@ -114,7 +114,7 @@ export default function AudioRepair() {
   return (
     <div className="space-y-2">
       <label className="block cursor-pointer rounded-2xl border border-slate-200 px-4 py-3 text-center text-sm font-bold dark:border-slate-700">
-        {busy ? 'Reparando…' : '🔧 Reparar audios con el .apkg'}
+        {busy ? 'Reparando…' : '🔧 Reparar audios y traducción con el .apkg'}
         <input
           type="file"
           accept=".apkg"
