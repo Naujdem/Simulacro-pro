@@ -12,7 +12,7 @@ import { reconcileResponse } from './editSync';
 type Props = {
   question: Question;
   examId: string;
-  onNext: (r: Response, correct: boolean) => void;
+  onNext: (r: Response, correct: boolean, tag?: QuestionTag) => void;
   /** Texto de lectura al que pertenece la pregunta (comprensión lectora). */
   reading?: { title: string; body: string } | null;
   /** Muestra "Explicación con IA / Preguntas similares" en cuanto te equivocas (se usa en los repasos). */
@@ -26,9 +26,8 @@ type Props = {
   onEdited?: (q: Question) => void;
 };
 
+// Solo se pregunta cuando aciertas: si fallas, la pregunta se guarda como "Mal" sola.
 const TAGS: { id: QuestionTag; label: string; className: string }[] = [
-  { id: 'mal', label: 'Mal', className: 'bg-red-500' },
-  { id: 'ok', label: 'Ok', className: 'bg-amber-500' },
   { id: 'bien', label: 'Bien', className: 'bg-sky-500' },
   { id: 'excelente', label: 'Excelente', className: 'bg-green-500' },
 ];
@@ -117,7 +116,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
     setTagError('');
     try {
       await saveQuestionTag(q.id, examId, tag);
-      onNext(resp, correct);
+      onNext(resp, correct, tag);
     } catch (e) {
       setTagError((e as Error).message || 'No se pudo guardar la etiqueta');
       setSavingTag(false);
@@ -423,19 +422,31 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
             </button>
           ) : (
             <div>
-              <p className="mb-2 text-sm font-bold">¿Cómo te fue en esta pregunta?</p>
-              <div className="grid grid-cols-4 gap-2">
-                {TAGS.map((t) => (
-                  <button
-                    key={t.id}
-                    disabled={savingTag}
-                    onClick={() => pickTag(t.id)}
-                    className={`rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-50 ${t.className}`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+              {correct ? (
+                <>
+                  <p className="mb-2 text-sm font-bold">¿Cómo te fue en esta pregunta?</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {TAGS.map((t) => (
+                      <button
+                        key={t.id}
+                        disabled={savingTag}
+                        onClick={() => pickTag(t.id)}
+                        className={`rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-50 ${t.className}`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <button
+                  disabled={savingTag}
+                  onClick={() => pickTag('mal')}
+                  className="w-full rounded-2xl bg-sky-500 py-4 text-base font-extrabold uppercase tracking-wide text-white active:bg-sky-600 disabled:opacity-50"
+                >
+                  Siguiente →
+                </button>
+              )}
               {savingTag && <p className="mt-2 text-center text-xs font-bold opacity-70">Guardando…</p>}
               {tagError && <p className="mt-2 text-center text-xs font-bold text-red-600">{tagError}</p>}
             </div>

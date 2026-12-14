@@ -143,7 +143,7 @@ export default function EditExamPage() {
     if (
       d.q.id &&
       !confirm(
-        'Al guardar se eliminará esta pregunta y también la etiqueta (Mal/Ok/Bien/Excelente) que le pusiste. ¿Continuar?',
+        'Al guardar se eliminará esta pregunta y también la etiqueta (Mal/Bien/Excelente) que le pusiste. ¿Continuar?',
       )
     )
       return;

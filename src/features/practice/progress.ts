@@ -1,4 +1,5 @@
 import type { Response } from '@/lib/grading';
+import type { QuestionTag } from '@/features/exams/api';
 
 /*
  * Guarda en el dispositivo el avance de un simulacro o repaso para poder continuar donde te quedaste.
@@ -18,6 +19,7 @@ export interface SavedResult {
   response: Response;
   correct: boolean;
   timeMs: number;
+  tag?: QuestionTag;
 }
 
 export interface SavedProgress {
