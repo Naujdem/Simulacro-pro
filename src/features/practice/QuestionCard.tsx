@@ -122,7 +122,9 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
     }
     const next = reconcileResponse(resp, q);
     setResp(next);
-    setCorrect((c) => (c === null ? null : isReady(q, next) ? checkAnswer(q, next) : null));
+    // Al mirar una anterior siempre queda calificada (la que dejaste en blanco sigue contando como incorrecta)
+    if (review) setCorrect(review.response.type !== 'skipped' && checkAnswer(q, next));
+    else setCorrect((c) => (c === null ? null : isReady(q, next) ? checkAnswer(q, next) : null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question]);
 

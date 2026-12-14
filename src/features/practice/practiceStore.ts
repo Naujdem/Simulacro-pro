@@ -73,6 +73,8 @@ interface PracticeState {
   record(response: Response, correct: boolean, tag?: QuestionTag): void;
   /** Cambia la etiqueta de una pregunta ya respondida (al volver atrás). */
   retag(questionId: string, tag: QuestionTag): void;
+  /** Vuelve a calificar una pregunta ya respondida (porque la editaste al volver atrás). */
+  regrade(questionId: string, response: Response, correct: boolean): void;
   /** "Continuar" en la pausa entre secciones. */
   continueSection(): void;
   /** Manda la pregunta actual al final de su sección (o de la cola) para verla después. Devuelve false si no queda otra por responder. */
@@ -210,6 +212,11 @@ export const usePractice = create<PracticeState>((set, get) => {
 
     retag: (questionId, tag) => {
       set((s) => ({ results: s.results.map((r) => (r.questionId === questionId ? { ...r, tag } : r)) }));
+      persist();
+    },
+
+    regrade: (questionId, response, correct) => {
+      set((s) => ({ results: s.results.map((r) => (r.questionId === questionId ? { ...r, response, correct } : r)) }));
       persist();
     },
 

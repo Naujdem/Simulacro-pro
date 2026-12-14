@@ -76,4 +76,19 @@ describe('volver a la pregunta anterior', () => {
     expect(host.textContent).toContain('Respuesta correcta');
     expect(byText('Falso')!.className).toContain('border-red');
   });
+
+  it('al mirar la anterior también se puede editar la pregunta', () => {
+    act(() =>
+      root.render(
+        <QuestionCard
+          question={q}
+          examId="e1"
+          onNext={vi.fn()}
+          onEdited={vi.fn()}
+          review={{ response: { type: 'true_false', value: true }, correct: true, onTag: vi.fn(), onForward: vi.fn() }}
+        />,
+      ),
+    );
+    expect(byText('Editar pregunta')).toBeDefined();
+  });
 });

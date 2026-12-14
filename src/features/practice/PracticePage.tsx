@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
-import { fetchReadings } from '@/features/exams/api';
-import type { Question } from '@/lib/grading';
+import { fetchReadings, saveQuestionTag } from '@/features/exams/api';
+import { checkAnswer, type Question } from '@/lib/grading';
+import { reconcileResponse } from './editSync';
 import { isMixedSession, QUICK_REVIEW_ID, SUPER_ID, SURPRISE_ID, usePractice } from './practiceStore';
 import TimerBar from './TimerBar';
 import { remainingSec } from '@/lib/timer';
@@ -16,7 +17,7 @@ import { canSkipOver } from './skip';
 export default function PracticePage() {
   const { examId } = useParams();
   const nav = useNavigate();
-  const { active, examId: current, mode, queue, index, record, results, ack, continueSection, limitSec, startedAt, skippedIds, skipQuestion, leaveUnanswered, replaceQuestion, retag } = usePractice();
+  const { active, examId: current, mode, queue, index, record, results, ack, continueSection, limitSec, startedAt, skippedIds, skipQuestion, leaveUnanswered, replaceQuestion, retag, regrade } = usePractice();
   const finishing = useRef(false);
   // Pregunta anterior que se está mirando (null = la actual)
   const [viewing, setViewing] = useState<number | null>(null);
@@ -188,6 +189,19 @@ export default function PracticePage() {
   }
   const past = viewing !== null && viewing < results.length ? viewing : null;
   const shownIndex = past ?? index;
+  // Editar una anterior también corrige su calificación (y si ahora está mal, queda etiquetada como "Mal")
+  const editPast = (i: number, q: Question) => {
+    replaceQuestion(q);
+    const r = results[i];
+    if (r.response.type === 'skipped') return;
+    const response = reconcileResponse(r.response, q);
+    const correct = checkAnswer(q, response);
+    regrade(q.id, response, correct);
+    if (!correct && r.tag !== 'mal') {
+      retag(q.id, 'mal');
+      saveQuestionTag(q.id, q.exam_id ?? examId!, 'mal').catch((e) => alert('No se pudo guardar la etiqueta: ' + e.message));
+    }
+  };
   const currentRange = ranges.find((r) => shownIndex >= r.start && shownIndex < r.end);
   // Saltar manda la pregunta al final de su sección; si es la única que queda, solo se puede dejar en blanco
   const canMove = canSkipOver(queue, index, mode === 'full');
@@ -241,6 +255,7 @@ export default function PracticePage() {
           question={queue[past]}
           examId={queue[past].exam_id ?? examId!}
           onNext={record}
+          onEdited={(q) => editPast(past, q)}
           onBack={past > 0 ? () => setViewing(past - 1) : undefined}
           review={{
             response: results[past].response,
