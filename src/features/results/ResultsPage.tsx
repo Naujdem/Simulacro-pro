@@ -72,6 +72,7 @@ export default function ResultsPage() {
   const wrong = results.filter((r) => !r.correct).length;
   const wrongAnswered = results.filter((r) => !r.correct && !r.skipped).length; // sin contar las que se quedaron sin responder por el tiempo
   const pct = Math.round(summary.score);
+  const good = results.filter((r) => r.correct && r.tag === 'bien').length;
   const savedIds = new Set(reviewIds.data ?? []);
 
   const again = (questions: typeof queue, mode: 'full' | 'retry_wrong') => {
@@ -195,6 +196,11 @@ export default function ResultsPage() {
         {wrong > 0 && (
           <button onClick={() => again(usePractice.getState().retryWrongQueue(), 'retry_wrong')} className="w-full rounded-2xl bg-sky-500 py-4 font-bold text-white">
             Repetir solo las falladas ({wrong})
+          </button>
+        )}
+        {good > 0 && (
+          <button onClick={() => again(usePractice.getState().retryGoodQueue(), 'retry_wrong')} className="w-full rounded-2xl border-2 border-sky-500 py-4 font-bold text-sky-600 dark:text-sky-400">
+            Repasar las que marqué “Bien” ({good})
           </button>
         )}
         {wrongAnswered >= MIN_FAILED && (

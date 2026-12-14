@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Question, Response } from '@/lib/grading';
+import type { QuestionTag } from '@/features/exams/api';
 import { supabase, todayLocal } from '@/lib/supabase';
 import { clearProgress, loadProgress, saveProgress, type SavedMode } from './progress';
 import { groupBySection } from '@/lib/sections';
@@ -10,6 +11,8 @@ export interface Result {
   response: Response;
   correct: boolean;
   timeMs: number;
+  /** Etiqueta que le pusiste al responder. */
+  tag?: QuestionTag;
   /** Sin responder (por tiempo o porque se dejó en blanco). Cuenta como incorrecta. */
   skipped?: boolean;
   /** Por qué quedó sin responder: se acabó el tiempo o la dejaste en blanco. Si falta, fue por el tiempo. */
@@ -67,7 +70,7 @@ interface PracticeState {
   start(examId: string, questions: Question[], mode?: Mode, parent?: string, slot?: string, limitSec?: number | null): void;
   /** Continúa una sesión guardada. Devuelve false si no hay nada que continuar. */
   resume(examId: string, slot: string): Promise<boolean>;
-  record(response: Response, correct: boolean): void;
+  record(response: Response, correct: boolean, tag?: QuestionTag): void;
   /** "Continuar" en la pausa entre secciones. */
   continueSection(): void;
   /** Manda la pregunta actual al final de su sección (o de la cola) para verla después. Devuelve false si no queda otra por responder. */
@@ -77,6 +80,8 @@ interface PracticeState {
   /** Cambia en la sesión una pregunta que se acaba de editar (misma posición, mismo id). */
   replaceQuestion(q: Question): void;
   retryWrongQueue(): Question[];
+  /** Las que acertaste pero marcaste como "Bien" (todavía quieres repasarlas). */
+  retryGoodQueue(): Question[];
   /** Guarda el intento. Con `timedOut`, las preguntas sin responder se guardan como incorrectas. */
   finish(opts?: { timedOut?: boolean }): Promise<Summary>;
   reset(): void;
@@ -189,11 +194,11 @@ export const usePractice = create<PracticeState>((set, get) => {
       return true;
     },
 
-    record: (response, correct) => {
+    record: (response, correct, tag) => {
       set((s) => ({
         results: [
           ...s.results,
-          { questionId: s.queue[s.index].id, response, correct, timeMs: Date.now() - s.questionStartedAt },
+          { questionId: s.queue[s.index].id, response, correct, tag, timeMs: Date.now() - s.questionStartedAt },
         ],
         index: s.index + 1,
         questionStartedAt: Date.now(),
@@ -237,6 +242,12 @@ export const usePractice = create<PracticeState>((set, get) => {
       const { queue, results } = get();
       const wrong = new Set(results.filter((r) => !r.correct).map((r) => r.questionId));
       return queue.filter((q) => wrong.has(q.id));
+    },
+
+    retryGoodQueue: () => {
+      const { queue, results } = get();
+      const good = new Set(results.filter((r) => r.correct && r.tag === 'bien').map((r) => r.questionId));
+      return queue.filter((q) => good.has(q.id));
     },
 
     finish: async (opts) => {
