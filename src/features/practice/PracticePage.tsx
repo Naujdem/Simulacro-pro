@@ -16,8 +16,10 @@ import { canSkipOver } from './skip';
 export default function PracticePage() {
   const { examId } = useParams();
   const nav = useNavigate();
-  const { active, examId: current, mode, queue, index, record, results, ack, continueSection, limitSec, startedAt, skippedIds, skipQuestion, leaveUnanswered, replaceQuestion } = usePractice();
+  const { active, examId: current, mode, queue, index, record, results, ack, continueSection, limitSec, startedAt, skippedIds, skipQuestion, leaveUnanswered, replaceQuestion, retag } = usePractice();
   const finishing = useRef(false);
+  // Pregunta anterior que se está mirando (null = la actual)
+  const [viewing, setViewing] = useState<number | null>(null);
   const [resumedAt, setResumedAt] = useState<number | null>(null);
 
   // Al abrir (o recargar) el simulacro: continúa el avance guardado; si no hay, carga las preguntas desde cero.
@@ -184,7 +186,9 @@ export default function PracticePage() {
       </>
     );
   }
-  const currentRange = ranges.find((r) => index >= r.start && index < r.end);
+  const past = viewing !== null && viewing < results.length ? viewing : null;
+  const shownIndex = past ?? index;
+  const currentRange = ranges.find((r) => shownIndex >= r.start && shownIndex < r.end);
   // Saltar manda la pregunta al final de su sección; si es la única que queda, solo se puede dejar en blanco
   const canMove = canSkipOver(queue, index, mode === 'full');
   const onSkip = canMove
@@ -212,12 +216,12 @@ export default function PracticePage() {
           <div className="h-full rounded-full bg-green-500 transition-all" style={{ width: `${(index / queue.length) * 100}%` }} />
         </div>
         <span className="text-sm font-bold text-slate-500">
-          {index + 1}/{queue.length}
+          {shownIndex + 1}/{queue.length}
         </span>
       </header>
       {currentRange && (
         <p className="mx-auto mt-2 max-w-xl px-4 text-xs font-bold text-slate-500 md:max-w-6xl">
-          {currentRange.name} · {index - currentRange.start + 1}/{currentRange.end - currentRange.start}
+          {currentRange.name} · {shownIndex - currentRange.start + 1}/{currentRange.end - currentRange.start}
         </p>
       )}
       {resumedAt !== null && (
@@ -225,14 +229,34 @@ export default function PracticePage() {
           Continuando donde te quedaste: pregunta {resumedAt}
         </p>
       )}
-      {skippedIds.includes(queue[index].id) && (
+      {past === null && skippedIds.includes(queue[index].id) && (
         <p role="status" className="mx-auto mt-3 max-w-xl rounded-xl bg-amber-100 px-4 py-2 text-center text-sm font-bold text-amber-800 md:max-w-2xl dark:bg-amber-950 dark:text-amber-200">
           ↩ Esta pregunta la saltaste antes
         </p>
       )}
       {/* En Repaso Rápido cada pregunta guarda su etiqueta en SU simulacro de origen. En los repasos, al fallar se ofrece la ayuda de IA. */}
+      {past !== null && (
+        <QuestionCard
+          key={`anterior-${queue[past].id}`}
+          question={queue[past]}
+          examId={queue[past].exam_id ?? examId!}
+          onNext={record}
+          onBack={past > 0 ? () => setViewing(past - 1) : undefined}
+          review={{
+            response: results[past].response,
+            correct: results[past].correct,
+            tag: results[past].tag,
+            onTag: (tag) => retag(queue[past].id, tag),
+            onForward: () => setViewing(past + 1 < index ? past + 1 : null),
+          }}
+          reading={queue[past].reading_id ? readings.data?.[queue[past].reading_id!] ?? null : null}
+        />
+      )}
+      {/* La actual solo se oculta: así no pierdes lo que ya habías marcado */}
+      <div hidden={past !== null}>
       <QuestionCard
         key={queue[index].id}
+        onBack={index > 0 ? () => setViewing(index - 1) : undefined}
         question={queue[index]}
         examId={queue[index].exam_id ?? examId!}
         onNext={record}
@@ -242,6 +266,7 @@ export default function PracticePage() {
         aiHelp={mode !== 'full'}
         reading={queue[index].reading_id ? readings.data?.[queue[index].reading_id!] ?? null : null}
       />
+      </div>
     </div>
   );
 }

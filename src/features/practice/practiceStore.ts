@@ -71,6 +71,8 @@ interface PracticeState {
   /** Continúa una sesión guardada. Devuelve false si no hay nada que continuar. */
   resume(examId: string, slot: string): Promise<boolean>;
   record(response: Response, correct: boolean, tag?: QuestionTag): void;
+  /** Cambia la etiqueta de una pregunta ya respondida (al volver atrás). */
+  retag(questionId: string, tag: QuestionTag): void;
   /** "Continuar" en la pausa entre secciones. */
   continueSection(): void;
   /** Manda la pregunta actual al final de su sección (o de la cola) para verla después. Devuelve false si no queda otra por responder. */
@@ -203,6 +205,11 @@ export const usePractice = create<PracticeState>((set, get) => {
         index: s.index + 1,
         questionStartedAt: Date.now(),
       }));
+      persist();
+    },
+
+    retag: (questionId, tag) => {
+      set((s) => ({ results: s.results.map((r) => (r.questionId === questionId ? { ...r, tag } : r)) }));
       persist();
     },
 
