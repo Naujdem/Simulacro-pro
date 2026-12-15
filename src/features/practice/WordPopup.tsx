@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PROVIDER_NAMES, getProvider, setProvider, translateWord, type AiProvider } from '@/features/ai/translate';
 import { lookupWord, type DictEntry } from '@/features/ai/dictionary';
 import { lookupLocal, type LocalResult } from '@/features/dictionary/store';
-import { VOCAB_DECK, addVocabularyCard } from '@/features/flashcards/api';
+import { DEFINITIONS_DECK, VOCAB_DECK, addVocabularyCard } from '@/features/flashcards/api';
 import { playAudio, stopAudio } from '@/lib/playAudio';
 
 /** Para lecturas de libros: ampliar la selección a las palabras de al lado (frases, phrasal verbs). */
@@ -29,9 +29,15 @@ interface Props {
 
 type Done = 'added' | 'duplicate' | null;
 
-/** Ventana al tocar una palabra de una lectura: traducción con IA (editable), frase de ejemplo y "Agregar a Vocabulario". */
+/**
+ * Ventana al tocar una palabra de una lectura: traducción con IA (editable), frase de ejemplo y "Agregar a Vocabulario".
+ * Si la palabra está en español, la IA da su definición y la ficha va al mazo de definiciones.
+ */
 export default function WordPopup({ word, sentence, onClose, onAdded, extend }: Props) {
   const [translation, setTranslation] = useState('');
+  const [lang, setLang] = useState<'en' | 'es'>('en'); // idioma de la palabra tocada, según la IA
+  const isEs = lang === 'es';
+  const deck = isEs ? DEFINITIONS_DECK : VOCAB_DECK;
   const [loading, setLoading] = useState(true);
   const [aiError, setAiError] = useState('');
   const [usedOther, setUsedOther] = useState<AiProvider | null>(null); // la IA elegida falló y respondió la otra
@@ -100,6 +106,7 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
       lastWord.current = word;
       typed.current = false;
       setTranslation('');
+      setLang('en');
     }
     setLoading(true);
     setAiError('');
@@ -107,6 +114,7 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
     translateWord(word, sentence, provider)
       .then((t) => {
         if (cancelled) return;
+        setLang(t.lang);
         if (!typed.current) setTranslation(t.text);
         if (t.provider !== provider) setUsedOther(t.provider);
       })
@@ -138,10 +146,10 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
     setError('');
     try {
       const parts = [translation.trim()];
-      if (picked.length) parts.push(picked.map((d) => `• ${d.replace(/\n/g, '\n  ')}`).join('\n'));
+      if (picked.length && !isEs) parts.push(picked.map((d) => `• ${d.replace(/\n/g, '\n  ')}`).join('\n'));
       if (sentence) parts.push(`Ejemplo: ${sentence}`);
       const back = parts.filter(Boolean).join('\n\n');
-      const r = await addVocabularyCard(word.toLowerCase(), back);
+      const r = await addVocabularyCard(word.toLowerCase(), back, deck);
       setDone(r);
       onAdded(word);
     } catch (e) {
@@ -171,7 +179,7 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
 
         {done ? (
           <p role="status" className="rounded-2xl bg-green-100 p-4 text-center font-bold text-green-800 dark:bg-green-950 dark:text-green-200">
-            {done === 'added' ? `✅ Ficha agregada a «${VOCAB_DECK}»` : `Ya tienes «${word.toLowerCase()}» en «${VOCAB_DECK}»`}
+            {done === 'added' ? `✅ Ficha agregada a «${deck}»` : `Ya tienes «${word.toLowerCase()}» en «${deck}»`}
           </p>
         ) : (
           <>
@@ -195,7 +203,7 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
               </div>
             )}
             <div className="flex items-center gap-2 text-xs" role="group" aria-label="IA para traducir">
-              <span className="font-bold text-slate-500">Traducir con</span>
+              <span className="font-bold text-slate-500">{isEs ? 'Definir con' : 'Traducir con'}</span>
               {(['openrouter', 'gemini'] as const).map((p) => (
                 <button
                   key={p}
@@ -210,20 +218,33 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
               ))}
             </div>
             <label className="block space-y-1">
-              <span className="text-xs font-bold text-slate-500">Traducción</span>
-              <input
-                value={translation}
-                onChange={(e) => {
-                  typed.current = true;
-                  setTranslation(e.target.value);
-                }}
-                placeholder={loading ? 'Traduciendo…' : 'Escribe la traducción'}
-                className="w-full rounded-xl border border-slate-200 bg-transparent p-3 text-lg font-semibold outline-none focus:border-sky-400 dark:border-slate-600"
-              />
+              <span className="text-xs font-bold text-slate-500">{isEs ? 'Definición' : 'Traducción'}</span>
+              {isEs ? (
+                <textarea
+                  value={translation}
+                  rows={4}
+                  onChange={(e) => {
+                    typed.current = true;
+                    setTranslation(e.target.value);
+                  }}
+                  placeholder={loading ? 'Buscando la definición…' : 'Escribe la definición'}
+                  className="w-full resize-y rounded-xl border border-slate-200 bg-transparent p-3 text-base outline-none focus:border-sky-400 dark:border-slate-600"
+                />
+              ) : (
+                <input
+                  value={translation}
+                  onChange={(e) => {
+                    typed.current = true;
+                    setTranslation(e.target.value);
+                  }}
+                  placeholder={loading ? 'Traduciendo…' : 'Escribe la traducción'}
+                  className="w-full rounded-xl border border-slate-200 bg-transparent p-3 text-lg font-semibold outline-none focus:border-sky-400 dark:border-slate-600"
+                />
+              )}
             </label>
             {usedOther && !aiError && (
               <p className="text-xs text-slate-500">
-                {PROVIDER_NAMES[provider]} no respondió; se tradujo con {PROVIDER_NAMES[usedOther]}.
+                {PROVIDER_NAMES[provider]} no respondió; {isEs ? 'definió' : 'se tradujo'} con {PROVIDER_NAMES[usedOther]}.
               </p>
             )}
             {aiError && (
@@ -232,10 +253,12 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
                 <button onClick={() => choose(other)} className="rounded-lg bg-amber-600 px-3 py-1.5 font-bold text-white">
                   🔁 Probar con {PROVIDER_NAMES[other]}
                 </button>
-                <p>O escribe la traducción tú.</p>
+                <p>O escribe {isEs ? 'la definición' : 'la traducción'} tú.</p>
               </div>
             )}
 
+            {/* Los diccionarios son de inglés: con una palabra en español no aplican */}
+            {!isEs && (
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <button onClick={toggleDict} aria-expanded={dictOpen} className="flex items-center gap-1 text-xs font-bold text-slate-500">
@@ -312,6 +335,7 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
                 </>
               )}
             </div>
+            )}
 
             {sentence && (
               <div className="space-y-1">
@@ -338,7 +362,7 @@ export default function WordPopup({ word, sentence, onClose, onAdded, extend }: 
                 disabled={saving || !translation.trim()}
                 className="w-full rounded-2xl bg-sky-500 py-3 font-bold text-white disabled:opacity-50"
               >
-                {saving ? 'Guardando…' : '➕ Agregar a Vocabulario'}
+                {saving ? 'Guardando…' : isEs ? '➕ Agregar a Vocabulario Español' : '➕ Agregar a Vocabulario'}
               </button>
               {error && <p className="text-xs font-bold text-red-600">{error}</p>}
             </div>

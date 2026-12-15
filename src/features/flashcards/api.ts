@@ -79,6 +79,9 @@ export async function saveDeckSettings(name: string, s: DeckSettings): Promise<v
 /** Mazo donde caen las palabras que tocas en las lecturas (se crea solo la primera vez). */
 export const VOCAB_DECK = 'Vocabulario Reading';
 
+/** Mazo donde caen las palabras en español que tocas en una lectura: ficha con la palabra y su definición. */
+export const DEFINITIONS_DECK = 'Vocabulario Español';
+
 /**
  * Crea una ficha de vocabulario. Si ya tienes esa palabra en el mazo no la duplica ('duplicate').
  * El mazo y sus opciones (nuevas por día, etc.) se crean solos si todavía no existen.
