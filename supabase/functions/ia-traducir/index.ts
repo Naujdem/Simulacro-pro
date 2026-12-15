@@ -1,5 +1,6 @@
 // Traduce al español una palabra, una expresión (phrasal verb, modismo) o una frase corta en inglés de una lectura,
-// usando la frase donde aparece como contexto. Se llama desde la app al tocar o seleccionar texto:
+// usando la frase donde aparece como contexto. Si la palabra ya está en español, en vez de traducirla devuelve su
+// definición en español (y "idioma":"es" en la respuesta). Se llama desde la app al tocar o seleccionar texto:
 //   supabase.functions.invoke('ia-traducir', { body: { palabra, frase, proveedor } })
 // "proveedor" es la IA que se prefiere: 'openrouter' (por defecto) o 'gemini'. Si esa falla se prueba la otra
 // automáticamente; si fallan las dos, el mensaje de error explica el motivo de cada una.
@@ -22,10 +23,14 @@ const cors = {
 const reply = (body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { headers: { ...cors, 'content-type': 'application/json' } });
 
-const SYSTEM = `Eres un diccionario inglés→español para estudiantes de nivel básico.
-Te doy una palabra, una expresión o una frase corta, y la frase donde aparece. Responde SOLO un JSON con esta forma exacta:
-{"traduccion":"..."}
-La traducción debe corresponder al uso en ESA frase.
+const SYSTEM = `Eres un diccionario inglés→español (y de definiciones en español) para estudiantes.
+Te doy una palabra, una expresión o una frase corta, y la frase donde aparece. Primero decide en qué idioma está la palabra o expresión (no la frase). Responde SOLO un JSON con esta forma exacta:
+{"idioma":"en","traduccion":"..."}
+"idioma" es "en" si la palabra o expresión está en inglés y "es" si está en español.
+
+Si "idioma" es "es": NO la traduzcas. En "traduccion" escribe su DEFINICIÓN en español, clara y corta (una o dos oraciones, máximo 200 caracteres), según el uso en ESA frase. Empieza con la categoría entre paréntesis (ej. "(sustantivo) Lugar donde se guardan libros para consultarlos o prestarlos."; "(verbo) Dejar de hacer algo."). Si es un verbo conjugado, define el verbo en infinitivo. No repitas la palabra como si fuera la definición ni uses ejemplos.
+
+Si "idioma" es "en": la traducción debe corresponder al uso en ESA frase.
 - Verbos: traduce en el MISMO tiempo, persona y número en que aparece en la frase, NO en infinitivo (ej. "gave up" → "se rindió", "is running" → "está corriendo", "has eaten" → "ha comido", "will go" → "irá"). Después, entre paréntesis, el infinitivo en español como referencia (ej. "se rindió (rendirse)"). Si ya está en infinitivo, solo el infinitivo.
 - Una palabra que no es verbo: una a tres opciones cortas separadas por coma; si ayuda, añade la categoría entre paréntesis (ej. "banco (sustantivo)").
 - Una expresión (phrasal verb como "give up" o "look forward to", modismo, locución): traduce el significado de TODA la expresión, no palabra por palabra, respetando el tiempo si es un verbo (ej. "looked forward to" → "tenía ganas de (tener ganas de)").
@@ -56,12 +61,12 @@ Deno.serve(async (req) => {
   for (const p of orden) {
     try {
       const texto = p === 'gemini' ? await viaGemini(palabra, frase) : await viaOpenRouter(palabra, frase);
-      const traduccion = extraerTraduccion(texto);
+      const { traduccion, idioma } = extraerTraduccion(texto);
       if (!traduccion) {
         fallos.push(`${p === 'gemini' ? 'Gemini' : 'OpenRouter'}: no devolvió una traducción.`);
         continue;
       }
-      return reply({ ok: true, traduccion: traduccion.slice(0, 400), proveedor: p, pedido: proveedor });
+      return reply({ ok: true, traduccion: traduccion.slice(0, 400), idioma, proveedor: p, pedido: proveedor });
     } catch (e) {
       fallos.push((e as Error).message);
     }
@@ -69,16 +74,18 @@ Deno.serve(async (req) => {
   return reply({ ok: false, error: 'fallo', mensaje: fallos.join('\n') });
 });
 
-function extraerTraduccion(texto: string): string {
+// "idioma" es el de la palabra tocada: 'es' = la respuesta es una definición, 'en' = es una traducción.
+function extraerTraduccion(texto: string): { traduccion: string; idioma: 'en' | 'es' } {
   const json = texto.match(/\{[\s\S]*\}/)?.[0];
   if (json) {
     try {
-      return String(JSON.parse(json).traduccion ?? '').trim();
+      const o = JSON.parse(json);
+      return { traduccion: String(o.traduccion ?? '').trim(), idioma: o.idioma === 'es' ? 'es' : 'en' };
     } catch {
       /* se usa el texto tal cual */
     }
   }
-  return texto.trim();
+  return { traduccion: texto.trim(), idioma: 'en' };
 }
 
 const userText = (palabra: string, frase: string) => `Palabra o expresión: ${palabra}\nFrase: ${frase || palabra}`;
