@@ -3,7 +3,7 @@ import ShareDialog from '@/features/share/ShareDialog';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import Icon from '@/components/Icon';
-import { fetchExamWrongQuestions, type Exam } from './api';
+import { fetchExamGoodQuestions, fetchExamWrongQuestions, type Exam } from './api';
 import { usePractice } from '@/features/practice/practiceStore';
 import { clearProgress, pendingProgress, setLastSlot } from '@/features/practice/progress';
 import { syncProgress, useProgressVersion } from '@/features/practice/progressSync';
@@ -21,6 +21,7 @@ interface Props {
 export default function ExamStartSheet({ exam, onClose }: Props) {
   const nav = useNavigate();
   const wrong = useQuery({ queryKey: ['exam-wrong', exam.id], queryFn: () => fetchExamWrongQuestions(exam.id) });
+  const good = useQuery({ queryKey: ['exam-good', exam.id], queryFn: () => fetchExamGoodQuestions(exam.id) });
   const version = useProgressVersion((s) => s.version); // cambia cuando llega avance de otro dispositivo
   useEffect(() => {
     void syncProgress();
@@ -29,7 +30,10 @@ export default function ExamStartSheet({ exam, onClose }: Props) {
   const pendingFull = useMemo(() => pendingProgress(exam.id, 'full'), [exam.id, version]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pendingWrong = useMemo(() => pendingProgress(exam.id, 'wrong'), [exam.id, version]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pendingGood = useMemo(() => pendingProgress(exam.id, 'good'), [exam.id, version]);
   const wrongCount = wrong.data?.length ?? 0;
+  const goodCount = good.data?.length ?? 0;
   const [sharing, setSharing] = useState(false);
   const [shuffle, setShuffle] = useState(loadShuffleOptions);
 
@@ -50,6 +54,13 @@ export default function ExamStartSheet({ exam, onClose }: Props) {
     usePractice.getState().reset();
     // 'custom': no da bono por completar ni cuenta para "mejor %"
     usePractice.getState().start(exam.id, wrong.data, 'custom', undefined, 'wrong');
+    nav(`/practice/${exam.id}`);
+  };
+
+  const startGood = () => {
+    if (!good.data?.length) return;
+    usePractice.getState().reset();
+    usePractice.getState().start(exam.id, good.data, 'custom', undefined, 'good');
     nav(`/practice/${exam.id}`);
   };
 
@@ -120,6 +131,28 @@ export default function ExamStartSheet({ exam, onClose }: Props) {
             {pendingWrong ? 'Empezar el repaso de nuevo' : `Repasar las que tengo mal${wrongCount ? ` (${wrongCount})` : ''}`}
           </button>
           {wrong.isError && <p className="text-xs text-red-600">{(wrong.error as Error).message}</p>}
+        </div>
+
+        <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-700">
+          <p className="section-title flex items-center gap-1.5">
+            <Icon name="repeat" size={14} /> Repaso de las que tengo bien
+          </p>
+          <p className="text-xs text-slate-500">
+            {good.isLoading
+              ? 'Buscando…'
+              : goodCount
+                ? `${goodCount} ${goodCount === 1 ? 'pregunta marcada' : 'preguntas marcadas'} como “Bien” en este simulacro.`
+                : 'Todavía no marcaste ninguna como “Bien” en este simulacro.'}
+          </p>
+          {pendingGood && (
+            <button onClick={() => go('good')} className="btn-secondary w-full">
+              <Icon name="play" size={14} /> Continuar repaso (pregunta {pendingGood.done + 1} de {pendingGood.total})
+            </button>
+          )}
+          <button onClick={startGood} disabled={!goodCount} className={pendingGood ? 'btn-ghost w-full' : 'btn-secondary w-full'}>
+            {pendingGood ? 'Empezar el repaso de nuevo' : `Repasar las que tengo bien${goodCount ? ` (${goodCount})` : ''}`}
+          </button>
+          {good.isError && <p className="text-xs text-red-600">{(good.error as Error).message}</p>}
         </div>
 
         <label className="flex cursor-pointer items-start gap-3 border-t border-slate-100 pt-4 dark:border-slate-700">
