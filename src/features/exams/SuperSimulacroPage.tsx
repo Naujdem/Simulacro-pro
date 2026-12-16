@@ -6,7 +6,7 @@ import { fetchBestScores, fetchExams, fetchFolders } from './api';
 import { SUPER_ID, usePractice } from '@/features/practice/practiceStore';
 import type { Question } from '@/lib/grading';
 import { parseMinutes } from '@/lib/timer';
-import { capacityFor, pickBalanced, pickHardest, secPerQuestion } from '@/lib/superSimulacro';
+import { capacityFor, DEFAULT_PACE_MIN, parsePace, pickBalanced, pickHardest, secPerQuestion, suggestMinutes } from '@/lib/superSimulacro';
 
 // Todas las preguntas de un simulacro, en su orden (por páginas: Supabase da como máximo 1000 por consulta)
 async function fetchExamQuestions(examId: string): Promise<Question[]> {
@@ -20,6 +20,18 @@ async function fetchExamQuestions(examId: string): Promise<Question[]> {
   return out;
 }
 
+const PACE_KEY = 'super-pace';
+// El ritmo se recuerda en este dispositivo (si el navegador no deja guardar, simplemente se usa el de siempre)
+const loadPace = (): string => {
+  try {
+    const v = localStorage.getItem(PACE_KEY);
+    if (v && parsePace(v) !== null) return v;
+  } catch {
+    /* sin almacenamiento */
+  }
+  return String(DEFAULT_PACE_MIN);
+};
+
 const field = 'w-24 rounded-xl border border-slate-200 bg-transparent p-3 text-center outline-none focus:border-sky-400 dark:border-slate-700';
 
 /** Super simulacro: varios simulacros completos seguidos, con un solo tiempo límite para todos. */
@@ -30,13 +42,18 @@ export default function SuperSimulacroPage() {
   const best = useQuery({ queryKey: ['best'], queryFn: fetchBestScores });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [minutes, setMinutes] = useState('60');
+  const [pace, setPace] = useState(loadPace); // minutos por pregunta (opcional: sirve para sugerir el tiempo y para la selección automática)
 
   const usable = (exams.data ?? []).filter((e) => e.question_count > 0);
   const folderName = new Map((folders.data ?? []).map((f) => [f.id, f.name]));
   const chosen = usable.filter((e) => picked.has(e.id));
   const totalQuestions = chosen.reduce((a, e) => a + e.question_count, 0);
   const limit = parseMinutes(minutes);
-  const pace = limit ? secPerQuestion(limit, totalQuestions) : null;
+  const paceMin = parsePace(pace);
+  const secPerQ = limit ? secPerQuestion(limit, totalQuestions) : null;
+  // Tiempo que "pide" lo elegido a ese ritmo (como la prueba real: tantos minutos por pregunta)
+  const suggested = paceMin !== null && totalQuestions > 0 ? suggestMinutes(totalQuestions, paceMin) : null;
+  const suggestedCapped = paceMin !== null && totalQuestions * paceMin > 600;
   const hasRated = usable.some((e) => typeof e.difficulty === 'number');
   const ready = chosen.length > 0 && limit !== null;
 
@@ -49,7 +66,7 @@ export default function SuperSimulacroPage() {
     });
 
   const auto = (pick: typeof pickHardest) => {
-    if (limit) setPicked(new Set(pick(usable, capacityFor(limit))));
+    if (limit) setPicked(new Set(pick(usable, capacityFor(limit, Math.round((paceMin ?? DEFAULT_PACE_MIN) * 60)))));
   };
 
   const start = useMutation({
@@ -100,6 +117,33 @@ export default function SuperSimulacroPage() {
           ))}
         </div>
         {limit === null && <p className="text-xs text-red-500">Escribe un tiempo entre 1 y 600 minutos.</p>}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label="Minutos por pregunta"
+            className={field}
+            value={pace}
+            onChange={(e) => {
+              setPace(e.target.value);
+              try {
+                if (parsePace(e.target.value) !== null) localStorage.setItem(PACE_KEY, e.target.value);
+              } catch {
+                /* sin almacenamiento */
+              }
+            }}
+          />
+          <span className="text-sm text-slate-500">min por pregunta (opcional)</span>
+          {[0.5, 1, 1.5, 2].map((v) => (
+            <button key={v} type="button" onClick={() => setPace(String(v))} className={chip}>
+              {String(v).replace('.', ',')}
+            </button>
+          ))}
+        </div>
+        {paceMin === null && <p className="text-xs text-red-500">Escribe un ritmo entre 0,25 y 30 minutos por pregunta.</p>}
+        <p className="text-xs text-slate-500">
+          Con el ritmo, al elegir los simulacros te digo cuánto tiempo necesitas. Tú decides si lo usas o escribes los minutos que quieras.
+        </p>
       </section>
 
       <section className="space-y-2">
@@ -119,7 +163,7 @@ export default function SuperSimulacroPage() {
         </div>
         <p className="text-xs text-slate-500">
           {hasRated
-            ? 'Los botones llenan el tiempo calculando 1 minuto por pregunta; después puedes marcar o desmarcar a mano. Los simulacros sin estrellas no entran en la selección automática.'
+            ? `Los botones llenan el tiempo calculando ${(paceMin ?? DEFAULT_PACE_MIN).toString().replace('.', ',')} min por pregunta; después puedes marcar o desmarcar a mano. Los simulacros sin estrellas no entran en la selección automática.`
             : 'Califica la dificultad de tus simulacros (estrellas al terminarlos) para usar la selección automática. Mientras tanto, elige a mano.'}
         </p>
 
@@ -162,9 +206,25 @@ export default function SuperSimulacroPage() {
             <b>
               {chosen.length} {chosen.length === 1 ? 'simulacro' : 'simulacros'} · {totalQuestions} preguntas
             </b>
-            {pace !== null && (
-              <span className={pace < 20 ? 'block text-red-500' : 'block text-slate-500'}>
-                {pace} s por pregunta{pace < 20 ? ' — va muy justo' : ''}
+            {secPerQ !== null && (
+              <span className={secPerQ < 20 ? 'block text-red-500' : 'block text-slate-500'}>
+                {secPerQ} s por pregunta con tus {limit} min{secPerQ < 20 ? ' — va muy justo' : ''}
+              </span>
+            )}
+            {suggested !== null && (
+              <span className="mt-2 flex flex-wrap items-center justify-center gap-2 border-t border-slate-300 pt-2 dark:border-slate-600">
+                <span>
+                  ⏱ Tiempo sugerido: <b>{suggested} min</b>
+                  <span className="text-slate-500"> ({String(paceMin).replace('.', ',')} min × {totalQuestions} preguntas{suggestedCapped ? ', máximo permitido' : ''})</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={limit === suggested}
+                  onClick={() => setMinutes(String(suggested))}
+                  className="rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40"
+                >
+                  {limit === suggested ? 'En uso' : `Usar ${suggested} min`}
+                </button>
               </span>
             )}
           </>

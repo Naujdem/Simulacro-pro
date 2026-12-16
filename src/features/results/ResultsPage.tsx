@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isMixedSession, QUICK_REVIEW_ID, SUPER_ID, SURPRISE_ID, usePractice } from '@/features/practice/practiceStore';
-import { addToReview, fetchExams, fetchReviewIds, removeFromReview, setExamDifficulty } from '@/features/exams/api';
+import { addToReview, createExamFromQuestions, fetchExams, fetchReviewIds, removeFromReview, setExamDifficulty } from '@/features/exams/api';
 import StarRating from '@/components/StarRating';
 import { generateSuggestion, MIN_FAILED, providerName } from '@/features/suggestions/api';
 import { useDraft } from '@/features/suggestions/draftStore';
@@ -45,6 +45,24 @@ export default function ResultsPage() {
   });
   const stars = pickedStars !== undefined ? pickedStars : (exams.data?.find((e) => e.id === examId)?.difficulty ?? null);
 
+  // Crear un simulacro nuevo con las preguntas falladas (para repasarlas después). newTitle = null: el formulario está cerrado.
+  const [newTitle, setNewTitle] = useState<string | null>(null);
+  const makeExam = useMutation({
+    mutationFn: async (title: string) => {
+      const st = usePractice.getState();
+      const source = exams.data?.find((e) => e.id === st.examId); // solo existe si la sesión fue de un simulacro real
+      const id = await createExamFromQuestions({
+        title,
+        questions: st.retryWrongQueue(),
+        subject: source?.subject ?? null,
+        folderId: source?.folder_id ?? null,
+        description: `Preguntas que fallé en «${st.examId === SUPER_ID ? 'Super simulacro' : (source?.title ?? 'un simulacro')}».`,
+      });
+      return { id, title, folderId: source?.folder_id ?? null };
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['exams'] }),
+  });
+
   const suggest = useMutation({
     mutationFn: (provider: AiProvider) => {
       const st = usePractice.getState();
@@ -75,12 +93,20 @@ export default function ResultsPage() {
   const good = results.filter((r) => r.correct && r.tag === 'bien').length;
   const savedIds = new Set(reviewIds.data ?? []);
 
+  // Nombre sugerido para el simulacro de falladas, p. ej. "Falladas · Super simulacro (16 dic)"
+  const defaultNewTitle = () => {
+    const base =
+      examId === QUICK_REVIEW_ID ? 'Repaso rápido' : examId === SURPRISE_ID ? 'Simulacro Sorpresa' : examId === SUPER_ID ? 'Super simulacro' : (exams.data?.find((e) => e.id === examId)?.title ?? 'Simulacro');
+    return `Falladas · ${base} (${new Date().toLocaleDateString('es', { day: 'numeric', month: 'short' }).replace('.', '')})`;
+  };
+
   const again = (questions: typeof queue, mode: 'full' | 'retry_wrong') => {
     const st = usePractice.getState();
     // En Repaso Rápido, repetir sigue siendo Repaso Rápido (mezcla de simulacros).
     // Un repaso parcial ('custom') tampoco se convierte en simulacro completo: no debe inflar el "mejor %".
+    // Repetir solo las falladas de un Super simulacro es un repaso normal (con respuesta al momento y sin cronómetro); repetir todo sí vuelve a ser Super.
     const m =
-      examId === QUICK_REVIEW_ID ? 'quick_review' : examId === SURPRISE_ID ? 'surprise' : examId === SUPER_ID ? 'super' : mode === 'full' && st.mode === 'custom' ? 'custom' : mode;
+      examId === QUICK_REVIEW_ID ? 'quick_review' : examId === SURPRISE_ID ? 'surprise' : examId === SUPER_ID ? (mode === 'retry_wrong' ? 'retry_wrong' : 'super') : mode === 'full' && st.mode === 'custom' ? 'custom' : mode;
     // Cada tipo de sesión guarda su avance aparte para poder continuarla
     const slot = m === 'quick_review' || m === 'surprise' || m === 'super' ? m : mode === 'retry_wrong' ? 'retry_wrong' : m === 'full' ? 'full' : st.slot;
     // Repetir un examen cronometrado vuelve a poner el reloj; repasar solo las falladas no
@@ -197,6 +223,58 @@ export default function ResultsPage() {
           <button onClick={() => again(usePractice.getState().retryWrongQueue(), 'retry_wrong')} className="w-full rounded-2xl bg-sky-500 py-4 font-bold text-white">
             Repetir solo las falladas ({wrong})
           </button>
+        )}
+        {wrong > 0 && (
+          <div className="space-y-2">
+            {makeExam.isSuccess ? (
+              <div role="status" className="space-y-2 rounded-2xl border-2 border-green-500 bg-green-50 p-4 text-center text-sm dark:bg-green-950">
+                <p className="font-bold">✓ Creaste «{makeExam.data.title}»</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">Ya está en tu biblioteca para repasarlo cuando quieras.</p>
+                <button
+                  onClick={() => {
+                    usePractice.getState().reset();
+                    nav(makeExam.data.folderId ? `/folders/${makeExam.data.folderId}` : '/library');
+                  }}
+                  className="rounded-xl bg-green-600 px-4 py-2 text-xs font-bold text-white"
+                >
+                  Ir a mi biblioteca
+                </button>
+              </div>
+            ) : newTitle === null ? (
+              <button onClick={() => setNewTitle(defaultNewTitle())} className="w-full rounded-2xl border-2 border-sky-500 py-4 font-bold text-sky-600 dark:text-sky-400">
+                📝 Crear un simulacro con las falladas ({wrong})
+              </button>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!makeExam.isPending) makeExam.mutate(newTitle);
+                }}
+                className="space-y-2 rounded-2xl border-2 border-sky-500 p-4"
+              >
+                <label className="block text-sm font-bold" htmlFor="nuevo-simulacro">
+                  Nombre del simulacro nuevo
+                </label>
+                <input
+                  id="nuevo-simulacro"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  maxLength={120}
+                  className="w-full rounded-xl border border-slate-300 bg-transparent p-3 outline-none focus:border-sky-400 dark:border-slate-600"
+                />
+                <p className="text-xs text-slate-500">Se guarda una copia de las {wrong} preguntas falladas. El simulacro original no cambia.</p>
+                <div className="flex gap-2">
+                  <button type="button" disabled={makeExam.isPending} onClick={() => setNewTitle(null)} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold disabled:opacity-50">
+                    Cancelar
+                  </button>
+                  <button type="submit" disabled={makeExam.isPending || !newTitle.trim()} className="min-w-0 flex-1 rounded-xl bg-sky-500 py-3 text-sm font-bold text-white disabled:opacity-50">
+                    {makeExam.isPending ? 'Creando…' : 'Crear simulacro'}
+                  </button>
+                </div>
+                {makeExam.isError && <p className="text-xs text-red-500">{(makeExam.error as Error).message || 'No se pudo crear el simulacro.'}</p>}
+              </form>
+            )}
+          </div>
         )}
         {good > 0 && (
           <button onClick={() => again(usePractice.getState().retryGoodQueue(), 'retry_wrong')} className="w-full rounded-2xl border-2 border-sky-500 py-4 font-bold text-sky-600 dark:text-sky-400">

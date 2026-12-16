@@ -13,6 +13,20 @@ export const PACE_SEC = 60;
 /** Cuántas preguntas caben en `minutes` minutos al ritmo `paceSec` (mínimo 1). */
 export const capacityFor = (minutes: number, paceSec: number = PACE_SEC): number => Math.max(1, Math.floor((minutes * 60) / paceSec));
 
+/** Ritmo por defecto, en minutos por pregunta (el mismo de PACE_SEC). */
+export const DEFAULT_PACE_MIN = 1;
+
+/** Minutos por pregunta escritos en el formulario (acepta coma: "1,5") → número entre 0.25 y 30, o null si no sirve. */
+export function parsePace(raw: string | number): number | null {
+  const n = typeof raw === 'number' ? raw : Number(String(raw).trim().replace(',', '.'));
+  if (!Number.isFinite(n) || n < 0.25 || n > 30) return null;
+  return n;
+}
+
+/** Tiempo sugerido para `questions` preguntas a `paceMin` minutos cada una: se redondea hacia arriba y queda entre 1 y 600 (el máximo del cronómetro). */
+export const suggestMinutes = (questions: number, paceMin: number): number =>
+  Math.min(600, Math.max(1, Math.ceil(questions * paceMin - 1e-9)));
+
 /** Segundos que te tocan por pregunta, o null si no hay preguntas. */
 export const secPerQuestion = (minutes: number, questions: number): number | null =>
   questions > 0 ? Math.round((minutes * 60) / questions) : null;
