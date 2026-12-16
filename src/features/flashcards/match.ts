@@ -43,24 +43,11 @@ export function shuffle<T>(list: T[], random: () => number = Math.random): T[] {
   return a;
 }
 
-/** Cada ficha es su ronda; las palabras sin ficha se agrupan por parecido. */
-export function buildRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
-  const groups = new Map<string, Pair[]>();
-  for (const p of pairs) groups.set(p.group ?? '', [...(groups.get(p.group ?? '') ?? []), p]);
-  // Las fichas que aún tienen una sola palabra se juntan entre sí
-  const lonely = [...groups.values()].filter((g) => g.length === 1).flat();
-  const full = [...groups.values()].filter((g) => g.length > 1);
-  if (lonely.length) full.push(lonely);
-  const rounds = shuffle(full, random).flatMap((g) => similarRounds(g, random));
-  // Una palabra sola (por ejemplo, al repetir falladas) se suma a otra ronda
-  for (let i = rounds.length - 1; i >= 0 && rounds.length > 1; i--) {
-    if (rounds[i].length === 1) rounds[i === 0 ? 1 : i - 1].push(...rounds.splice(i, 1)[0]);
-  }
-  return rounds;
-}
+/** Parecidas por ronda; el resto se completa al azar con palabras de cualquier ficha. */
+export const SIMILAR_PER_ROUND = 2;
 
-/** Arma rondas juntando las palabras en inglés que más se parecen entre sí. */
-function similarRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
+/** Arma las rondas mezclando fichas: unas pocas palabras parecidas y el resto al azar. */
+export function buildRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
   let pool = shuffle(pairs, random);
   const rounds: Pair[][] = [];
   while (pool.length) {
@@ -70,10 +57,11 @@ function similarRounds(pairs: Pair[], random: () => number = Math.random): Pair[
       const other = wordKey(p.front);
       return distance(word, other) / Math.max(word.length, other.length);
     };
-    const near = [...rest].sort((a, b) => score(a) - score(b)).slice(0, ROUND_SIZE - 1);
-    const round = [first, ...near];
+    const near = [...rest].sort((a, b) => score(a) - score(b)).slice(0, SIMILAR_PER_ROUND);
+    const others = shuffle(rest.filter((p) => !near.includes(p)), random).slice(0, ROUND_SIZE - 1 - near.length);
+    const round = [first, ...near, ...others];
     rounds.push(round);
-    pool = rest.filter((p) => !near.includes(p));
+    pool = rest.filter((p) => !round.includes(p));
   }
   // Una ronda de una sola pareja no tiene gracia: se le presta una de la anterior
   const last = rounds[rounds.length - 1];

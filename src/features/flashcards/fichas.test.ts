@@ -24,16 +24,12 @@ describe('fichas de palabras', () => {
     expect(openFicha('Nuevo', undefined)).toBe('Nuevo::Ficha 1');
   });
 
-  it('en Unir cada ficha es su propia ronda', () => {
+  it('en Unir las rondas mezclan palabras de distintas fichas', () => {
     const pair = (front: string, group: string) => ({ front, back: front + '-es', group });
-    const rounds = buildRounds([pair('blame', 'a'), pair('shame', 'b'), pair('lean', 'a'), pair('lead', 'b')]);
-    expect(rounds.map((r) => r.map((p) => p.front).sort())).toEqual(
-      expect.arrayContaining([
-        ['blame', 'lean'],
-        ['lead', 'shame'],
-      ]),
-    );
-    expect(rounds).toHaveLength(2);
+    const words = ['blame', 'shame', 'lean', 'lead', 'window', 'guitar', 'orange', 'purple', 'kitchen', 'monkey', 'river', 'pencil'];
+    const rounds = buildRounds(words.map((w, i) => pair(w, i < 6 ? 'a' : 'b')));
+    expect(rounds.flat()).toHaveLength(12);
+    expect(rounds.some((r) => new Set(r.map((p) => p.group)).size > 1)).toBe(true);
   });
 });
 
