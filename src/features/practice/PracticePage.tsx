@@ -205,6 +205,8 @@ export default function PracticePage() {
   const currentRange = ranges.find((r) => shownIndex >= r.start && shownIndex < r.end);
   // Saltar manda la pregunta al final de su sección; si es la única que queda, solo se puede dejar en blanco
   const canMove = canSkipOver(queue, index, mode === 'full');
+  // Super simulacro: a ciegas. Nada de ver si acertaste, ni volver atrás (mostraría el resultado), ni editar (muestra la respuesta)
+  const blind = mode === 'super';
   const onSkip = canMove
     ? () => void skipQuestion()
     : () => {
@@ -271,14 +273,15 @@ export default function PracticePage() {
       <div hidden={past !== null}>
       <QuestionCard
         key={queue[index].id}
-        onBack={index > 0 ? () => setViewing(index - 1) : undefined}
+        onBack={index > 0 && !blind ? () => setViewing(index - 1) : undefined}
         question={queue[index]}
         examId={queue[index].exam_id ?? examId!}
         onNext={record}
         onSkip={onSkip}
-        onEdited={replaceQuestion}
+        onEdited={blind ? undefined : replaceQuestion}
         skipLabel={canMove ? 'Saltar' : 'Dejar en blanco'}
-        aiHelp={mode !== 'full'}
+        aiHelp={mode !== 'full' && !blind}
+        blind={blind}
         reading={queue[index].reading_id ? readings.data?.[queue[index].reading_id!] ?? null : null}
       />
       </div>

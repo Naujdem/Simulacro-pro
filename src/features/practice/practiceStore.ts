@@ -323,6 +323,26 @@ export const usePractice = create<PracticeState>((set, get) => {
         })),
       );
       if (answersError) console.error('No se pudo guardar el detalle de respuestas:', answersError);
+
+      // Super simulacro (a ciegas): durante el examen no se etiqueta nada, así que las falladas se marcan "Mal" aquí,
+      // igual que en los demás modos. Si falla, el intento ya quedó guardado: solo se avisa en la consola.
+      if (s.mode === 'super') {
+        const now = new Date().toISOString();
+        const tags = all.flatMap((r) => {
+          const q = s.queue.find((x) => x.id === r.questionId);
+          return !r.correct && !r.skipped && q?.exam_id
+            ? [{ user_id: userId, question_id: q.id, exam_id: q.exam_id, tag: 'mal', updated_at: now }]
+            : [];
+        });
+        try {
+          for (let i = 0; i < tags.length; i += 200) {
+            const { error: tagError } = await supabase.from('question_tags').upsert(tags.slice(i, i + 200), { onConflict: 'user_id,question_id' });
+            if (tagError) console.error('No se pudieron guardar las etiquetas "Mal":', tagError);
+          }
+        } catch (e) {
+          console.error('No se pudieron guardar las etiquetas "Mal":', e);
+        }
+      }
       await supabase.rpc('record_study', { p_xp: xp, p_today: todayLocal() });
 
       const summary: Summary = {

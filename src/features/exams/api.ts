@@ -204,6 +204,88 @@ export const saveQuestionTag = async (questionId: string, examId: string, tag: Q
   if (error) throw error;
 };
 
+/**
+ * Crea un simulacro NUEVO con una copia de estas preguntas (por ejemplo, las que fallaste).
+ * Copia también los textos de lectura, para que el simulacro nuevo no dependa del original.
+ * Devuelve el id del simulacro creado. Si algo falla a medias, no deja un simulacro vacío.
+ */
+export const createExamFromQuestions = async (opts: {
+  title: string;
+  questions: Question[];
+  subject?: string | null;
+  description?: string | null;
+  folderId?: string | null;
+}): Promise<string> => {
+  const title = opts.title.trim();
+  if (!title) throw new Error('Escribe un nombre para el simulacro.');
+  if (!opts.questions.length) throw new Error('No hay preguntas para guardar.');
+
+  const { data: u } = await supabase.auth.getUser();
+  const userId = u.user!.id;
+
+  const { data: exam, error: e1 } = await supabase
+    .from('exams')
+    .insert({
+      user_id: userId,
+      title,
+      subject: opts.subject ?? null,
+      description: opts.description ?? null,
+      folder_id: opts.folderId ?? null,
+      question_count: opts.questions.length,
+    })
+    .select('id')
+    .single();
+  if (e1) throw e1;
+
+  try {
+    // 1) Copiar los textos de lectura que usan estas preguntas
+    const oldReadingIds = [...new Set(opts.questions.map((q) => q.reading_id).filter((x): x is string => !!x))];
+    const readingMap = new Map<string, string>();
+    if (oldReadingIds.length) {
+      const olds: { id: string; title: string; body: string; section: string | null; position: number }[] = [];
+      for (let i = 0; i < oldReadingIds.length; i += 80) {
+        const { data, error } = await supabase
+          .from('reading_texts')
+          .select('id,title,body,section,position')
+          .in('id', oldReadingIds.slice(i, i + 80));
+        if (error) throw error;
+        olds.push(...((data ?? []) as typeof olds));
+      }
+      olds.sort((a, b) => a.position - b.position);
+      const { data: made, error } = await supabase
+        .from('reading_texts')
+        .insert(olds.map((r, position) => ({ user_id: userId, exam_id: exam.id, position, title: r.title, body: r.body, section: r.section })))
+        .select('id,position');
+      if (error) throw error;
+      for (const m of (made ?? []) as { id: string; position: number }[]) readingMap.set(olds[m.position].id, m.id);
+    }
+
+    // 2) Copiar las preguntas en el mismo orden
+    const rows = opts.questions.map((q, position) => ({
+      exam_id: exam.id,
+      user_id: userId,
+      position,
+      type: q.type,
+      prompt: q.prompt,
+      options: q.options,
+      answer: q.answer,
+      explanation: q.explanation ?? null,
+      imagen_url: q.imagen_url ?? null,
+      section: q.section ?? null,
+      reading_id: q.reading_id ? (readingMap.get(q.reading_id) ?? null) : null,
+    }));
+    for (let i = 0; i < rows.length; i += 200) {
+      const { error } = await supabase.from('questions').insert(rows.slice(i, i + 200));
+      if (error) throw error;
+    }
+  } catch (e) {
+    // No dejar un simulacro vacío o incompleto (borrar el simulacro borra también lo que se alcanzó a copiar)
+    await supabase.from('exams').delete().eq('id', exam.id);
+    throw e;
+  }
+  return exam.id as string;
+};
+
 // ───────────────────────── Edición de simulacros ─────────────────────────
 
 // Una pregunta en el formulario de edición. id === null significa "pregunta nueva".

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capacityFor, pickBalanced, pickHardest, secPerQuestion } from './superSimulacro';
+import { capacityFor, parsePace, pickBalanced, pickHardest, secPerQuestion, suggestMinutes } from './superSimulacro';
 
 const ex = (id: string, question_count: number, difficulty: number | null = null) => ({ id, question_count, difficulty });
 
@@ -12,6 +12,29 @@ describe('capacityFor / secPerQuestion', () => {
   it('calcula los segundos por pregunta', () => {
     expect(secPerQuestion(60, 120)).toBe(30);
     expect(secPerQuestion(60, 0)).toBeNull();
+  });
+});
+
+describe('parsePace / suggestMinutes', () => {
+  it('lee el ritmo con punto o con coma', () => {
+    expect(parsePace('1,5')).toBe(1.5);
+    expect(parsePace(' 2 ')).toBe(2);
+    expect(parsePace('0.5')).toBe(0.5);
+  });
+  it('rechaza lo que no sirve', () => {
+    expect(parsePace('')).toBeNull();
+    expect(parsePace('abc')).toBeNull();
+    expect(parsePace('0')).toBeNull();
+    expect(parsePace('31')).toBeNull();
+  });
+  it('calcula el tiempo y redondea hacia arriba', () => {
+    expect(suggestMinutes(40, 1.5)).toBe(60);
+    expect(suggestMinutes(37, 1.5)).toBe(56); // 55.5 → 56
+    expect(suggestMinutes(30, 1.1)).toBe(33); // sin errores de decimales
+    expect(suggestMinutes(1, 0.25)).toBe(1);
+  });
+  it('nunca pasa de 600 minutos', () => {
+    expect(suggestMinutes(1000, 2)).toBe(600);
   });
 });
 

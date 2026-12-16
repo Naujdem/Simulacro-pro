@@ -28,6 +28,8 @@ type Props = {
   review?: { response: Response; correct: boolean; tag?: QuestionTag; onTag: (tag: QuestionTag) => void; onForward: () => void };
   /** Si se pasa, aparece "Editar pregunta": corrige la pregunta en el simulacro sin salir de la práctica. Recibe la pregunta ya guardada. */
   onEdited?: (q: Question) => void;
+  /** Modo a ciegas (Super simulacro): al responder se pasa a la siguiente sin decir si estuvo bien o mal. El resultado se ve al final. */
+  blind?: boolean;
 };
 
 // Solo se pregunta cuando aciertas: si fallas, la pregunta se guarda como "Mal" sola.
@@ -93,7 +95,7 @@ function BackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function QuestionCard({ question, examId, onNext, aiHelp = false, reading = null, anonymous = false, onSkip, skipLabel = 'Saltar', onEdited, onBack, review }: Props) {
+export function QuestionCard({ question, examId, onNext, aiHelp = false, reading = null, anonymous = false, onSkip, skipLabel = 'Saltar', onEdited, onBack, review, blind = false }: Props) {
   // Opciones mezcladas: cada vez que se abre la pregunta (se monta la tarjeta) quedan en otro orden; los ids no cambian
   const [seed] = useState(() => Math.floor(Math.random() * 4294967296));
   const [shuffle] = useState(loadShuffleOptions);
@@ -107,7 +109,17 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
   // "Ocultar respuesta": tapa lo que marcaste y la correcta para volver a pensar la pregunta (no cambia tu resultado)
   const [hideAnswer, setHideAnswer] = useState(false);
   const reveal = checked && !hideAnswer;
-  const check = () => setCorrect(checkAnswer(q, resp));
+  // A ciegas: se califica por dentro y se avanza de una vez, sin mostrar nada (y sin pedir la etiqueta, que delataría el resultado)
+  const sent = useRef(false);
+  const check = () => {
+    if (blind) {
+      if (sent.current) return;
+      sent.current = true;
+      onNext(resp, checkAnswer(q, resp));
+      return;
+    }
+    setCorrect(checkAnswer(q, resp));
+  };
   const aiRef = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState<'reading' | 'prompt' | null>(null); // texto largo a pantalla completa
   const showAi = aiHelp && !review && checked && correct === false;
@@ -480,7 +492,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
                 onClick={check}
                 className="min-w-0 flex-1 rounded-2xl bg-sky-500 py-4 text-base font-bold tracking-wide text-white active:bg-sky-600 disabled:bg-slate-300 disabled:text-slate-500"
               >
-                Comprobar
+                {blind ? 'Siguiente →' : 'Comprobar'}
               </button>
             </div>
           ) : anonymous ? (
