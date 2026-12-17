@@ -17,6 +17,8 @@ import {
 import Icon from '@/components/Icon';
 import ExamStartSheet from './ExamStartSheet';
 import ExamStatusBadge from './ExamStatusBadge';
+import AttemptCountBadge from './AttemptCountBadge';
+import { useAttemptCounts } from './useAttemptCounts';
 import { useExamStatus } from './useExamStatus';
 import CreateFolderDialog from './CreateFolderDialog';
 import DeleteFolderDialog from './DeleteFolderDialog';
@@ -39,6 +41,7 @@ export default function FolderPage() {
   const exams = useQuery({ queryKey: ['exams'], queryFn: fetchExams });
   const best = useQuery({ queryKey: ['best'], queryFn: fetchBestScores });
   const statusOf = useExamStatus();
+  const countOf = useAttemptCounts();
 
   const delFolder = useMutation({
     mutationFn: ({ id, withExams }: { id: string; withExams: boolean }) => deleteFolder(id, folders.data ?? [], withExams),
@@ -281,6 +284,7 @@ export default function FolderPage() {
                 <p className="flex min-w-0 items-center gap-2 font-semibold">
                   <ExamStatusBadge status={statusOf(e.id)} />
                   <span className="min-w-0 break-words">{e.title}</span>
+                  <AttemptCountBadge count={countOf(e.id)} />
                 </p>
                 <p className="text-xs text-slate-500">
                   {e.subject ?? 'Sin tema'} · {e.question_count} preguntas{e.difficulty ? ` · ★ ${e.difficulty}` : ''}

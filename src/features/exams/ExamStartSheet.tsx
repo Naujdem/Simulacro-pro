@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import ShareDialog from '@/features/share/ShareDialog';
+import ExamHistorySheet from './ExamHistorySheet';
+import { summarize } from './attemptHistory';
+import { useExamAttempts } from './useExamAttempts';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import Icon from '@/components/Icon';
@@ -35,6 +38,9 @@ export default function ExamStartSheet({ exam, onClose }: Props) {
   const wrongCount = wrong.data?.length ?? 0;
   const goodCount = good.data?.length ?? 0;
   const [sharing, setSharing] = useState(false);
+  const [history, setHistory] = useState(false);
+  const attempts = useExamAttempts(exam.id);
+  const counts = summarize(attempts.data ?? []);
   const [shuffle, setShuffle] = useState(loadShuffleOptions);
 
   // Continuar: la página de práctica retoma el avance guardado de esa sesión
@@ -155,6 +161,20 @@ export default function ExamStartSheet({ exam, onClose }: Props) {
           {good.isError && <p className="text-xs text-red-600">{(good.error as Error).message}</p>}
         </div>
 
+        <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-700">
+          <p className="section-title flex items-center gap-1.5">
+            <Icon name="chart" size={14} /> Historial
+          </p>
+          <p className="text-xs text-slate-500">
+            {attempts.isLoading
+              ? 'Buscando…'
+              : `Completo: ${counts.full} ${counts.full === 1 ? 'vez' : 'veces'} · Repasos: ${counts.review}`}
+          </p>
+          <button onClick={() => setHistory(true)} disabled={!attempts.data?.length} className="btn-secondary w-full">
+            Ver historial
+          </button>
+        </div>
+
         <label className="flex cursor-pointer items-start gap-3 border-t border-slate-100 pt-4 dark:border-slate-700">
           <input
             type="checkbox"
@@ -180,6 +200,7 @@ export default function ExamStartSheet({ exam, onClose }: Props) {
         <button onClick={onClose} className="btn-ghost w-full">
           Cancelar
         </button>
+        {history && <ExamHistorySheet examId={exam.id} title={exam.title} onClose={() => setHistory(false)} />}
         {sharing && <ShareDialog examId={exam.id} title={exam.title} onClose={() => setSharing(false)} />}
       </div>
     </div>
