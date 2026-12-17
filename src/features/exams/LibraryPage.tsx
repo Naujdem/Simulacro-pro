@@ -20,6 +20,8 @@ import CreateFolderDialog from './CreateFolderDialog';
 import DeleteFolderDialog from './DeleteFolderDialog';
 import ExamStartSheet from './ExamStartSheet';
 import ExamStatusBadge from './ExamStatusBadge';
+import AttemptCountBadge from './AttemptCountBadge';
+import { useAttemptCounts } from './useAttemptCounts';
 import { useExamStatus } from './useExamStatus';
 import MoveDialog, { type MoveTarget } from './MoveDialog';
 import ShareDialog from '@/features/share/ShareDialog';
@@ -41,6 +43,7 @@ export default function LibraryPage() {
   const folders = useQuery({ queryKey: ['folders'], queryFn: fetchFolders });
   const best = useQuery({ queryKey: ['best'], queryFn: fetchBestScores });
   const statusOf = useExamStatus();
+  const countOf = useAttemptCounts();
 
   const delFolder = useMutation({
     mutationFn: ({ id, withExams }: { id: string; withExams: boolean }) => deleteFolder(id, folders.data ?? [], withExams),
@@ -121,6 +124,7 @@ export default function LibraryPage() {
           <p className="flex min-w-0 items-center gap-2 font-semibold">
             <ExamStatusBadge status={statusOf(e.id)} />
             <span className="min-w-0 truncate">{e.title}</span>
+            <AttemptCountBadge count={countOf(e.id)} />
           </p>
           <p className="mt-0.5 truncate text-xs text-slate-500">
             {where ? `${where} · ` : ''}

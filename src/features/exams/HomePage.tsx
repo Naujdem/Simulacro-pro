@@ -15,6 +15,8 @@ import { pendingProgress, setLastSlot } from '@/features/practice/progress';
 import { useProgressVersion } from '@/features/practice/progressSync';
 import ExamStartSheet from './ExamStartSheet';
 import ExamStatusBadge from './ExamStatusBadge';
+import AttemptCountBadge from './AttemptCountBadge';
+import { useAttemptCounts } from './useAttemptCounts';
 import { useExamStatus } from './useExamStatus';
 import Icon, { type IconName } from '@/components/Icon';
 import Collapsible from '@/components/Collapsible';
@@ -25,6 +27,7 @@ export default function HomePage() {
   const exams = useQuery({ queryKey: ['exams'], queryFn: fetchExams });
   const best = useQuery({ queryKey: ['best'], queryFn: fetchBestScores });
   const statusOf = useExamStatus();
+  const countOf = useAttemptCounts();
   const reviewIds = useQuery({ queryKey: ['review-ids'], queryFn: fetchReviewIds });
   const reviewCount = reviewIds.data?.length ?? 0;
   const wrongCount = useQuery({ queryKey: ['wrong-count'], queryFn: fetchWrongCount });
@@ -170,6 +173,7 @@ export default function HomePage() {
                     <p className="flex min-w-0 items-center gap-2 font-semibold">
                       <ExamStatusBadge status={statusOf(e.id)} />
                       <span className="min-w-0 truncate">{e.title}</span>
+                      <AttemptCountBadge count={countOf(e.id)} />
                     </p>
                     <p className="mt-0.5 truncate text-xs text-slate-500">
                       {e.subject ?? 'Sin tema'} · {e.question_count} preguntas{e.difficulty ? ` · ★ ${e.difficulty}` : ''}
