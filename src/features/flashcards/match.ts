@@ -15,10 +15,12 @@ export function playablePairs(cards: (Pair & { deck?: string | null })[]): Pair[
     const vocab = parseVocabCard(c.back ?? '');
     const front = vocab?.word ?? c.front.trim();
     const back = vocab?.translation ?? (c.back ?? '').trim();
-    const k = wordKey(front);
+    // Una palabra repetida solo se descarta dentro de su misma ficha
+    const group = isFicha(c.deck) ? c.deck! : undefined;
+    const k = `${group ?? ''}|${wordKey(front)}`;
     if (!front || !back || front.length > MAX_LENGTH || back.length > MAX_LENGTH || seen.has(k)) continue;
     seen.add(k);
-    out.push(isFicha(c.deck) ? { front, back, group: c.deck! } : { front, back });
+    out.push(group ? { front, back, group } : { front, back });
   }
   return out;
 }
@@ -46,8 +48,36 @@ export function shuffle<T>(list: T[], random: () => number = Math.random): T[] {
 /** Parecidas por ronda; el resto se completa al azar con palabras de cualquier ficha. */
 export const SIMILAR_PER_ROUND = 2;
 
-/** Arma las rondas mezclando fichas: unas pocas palabras parecidas y el resto al azar. */
+/** Cada ficha se juega sola, en orden alfabético; las palabras sueltas o de fichas de una sola van juntas al final. */
 export function buildRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
+  const groups = new Map<string, Pair[]>();
+  for (const p of pairs) if (p.group) groups.set(p.group, [...(groups.get(p.group) ?? []), p]);
+  const fichas = [...groups].filter(([, list]) => list.length > 1).sort(([a], [b]) => a.localeCompare(b, 'es', { numeric: true }));
+
+  const rounds: Pair[][] = [];
+  for (const [, list] of fichas) {
+    const mixed = shuffle(list, random);
+    // Una ficha grande se reparte en rondas parejas, para que ninguna quede con una sola
+    const parts = Math.ceil(mixed.length / ROUND_SIZE);
+    for (let i = 0; i < parts; i++) {
+      rounds.push(mixed.slice(Math.floor((i * mixed.length) / parts), Math.floor(((i + 1) * mixed.length) / parts)));
+    }
+  }
+
+  const together = new Set(fichas.map(([name]) => name));
+  const singles = pairs.filter((p) => !p.group || !together.has(p.group));
+  // Si sobra una sola palabra suelta, se une a la última ronda (o se le presta una pareja)
+  if (singles.length === 1 && rounds.length) {
+    const last = rounds[rounds.length - 1];
+    if (last.length < ROUND_SIZE) last.push(singles[0]);
+    else rounds.push([last.pop()!, singles[0]]);
+    return rounds;
+  }
+  return [...rounds, ...mixedRounds(singles, random)];
+}
+
+/** Rondas de palabras sueltas: unas pocas parecidas y el resto al azar. */
+function mixedRounds(pairs: Pair[], random: () => number = Math.random): Pair[][] {
   let pool = shuffle(pairs, random);
   const rounds: Pair[][] = [];
   while (pool.length) {

@@ -24,6 +24,27 @@ describe('juego Unir', () => {
     }
   });
 
+  it('juega cada ficha sola y junta al final las de una sola palabra', () => {
+    const of = (group: string, ...words: string[]) => words.map((w) => ({ ...pair(w), group }));
+    const rounds = buildRounds([...of('among', 'among', 'between'), ...of('behind', 'behind'), ...of('abroad', 'abroad', 'aboard'), ...of('cheek', 'cheek')]);
+    expect(rounds.map((r) => r.map((p) => p.front).sort())).toEqual([
+      ['aboard', 'abroad'],
+      ['among', 'between'],
+      ['behind', 'cheek'],
+    ]);
+  });
+
+  it('no pierde ni deja sola ninguna palabra con fichas de cualquier tamaño', () => {
+    for (const size of [2, 6, 7, 13]) {
+      for (const extra of [0, 1]) {
+        const words = Array.from({ length: size + extra }, (_, i) => ({ ...pair('w' + i), group: i < size ? 'a' : 'b' }));
+        const rounds = buildRounds(words);
+        expect(new Set(rounds.flat().map((p) => p.front)).size).toBe(size + extra);
+        expect(rounds.every((r) => r.length > 1 && r.length <= ROUND_SIZE)).toBe(true);
+      }
+    }
+  });
+
   it('junta las parecidas en la misma ronda', () => {
     const words = ['lean', 'lead', 'window', 'guitar', 'orange', 'purple', 'kitchen', 'monkey', 'river', 'pencil', 'garden', 'bridge'];
     const rounds = buildRounds(words.map(pair), () => 0.999); // sin mezclar
