@@ -66,7 +66,10 @@ export default function MatchPage() {
           pairs={playing}
           onAgain={(failed) => {
             // Con una sola fallada se suman otras para que haya de dónde elegir
-            const extra = failed.length === 1 ? shuffle(pairs.filter((p) => p.front !== failed[0].front)).slice(0, 2) : [];
+            const extra = failed.length === 1 ? shuffle(pairs.filter((p) => p.front !== failed[0].front))
+                  // primero las de su misma ficha
+                  .sort((a, b) => Number(b.group === failed[0].group) - Number(a.group === failed[0].group))
+                  .slice(0, 2) : [];
             setMistakes(failed.length ? [...failed, ...extra] : null);
             setGame((g) => g + 1);
           }}
@@ -93,7 +96,7 @@ function Game({ pairs, onAgain }: { pairs: Pair[]; onAgain: (failed: Pair[]) => 
           <>
             <ul className="space-y-1 text-left">
               {hard.map((p) => (
-                <li key={p.front}>
+                <li key={`${p.group}|${p.front}`}>
                   <b>{p.front}</b>: {p.back}
                 </li>
               ))}
