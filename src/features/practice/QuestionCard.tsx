@@ -7,6 +7,7 @@ import FullscreenOverlay, { ExpandButton } from '@/components/FullscreenText';
 import { saveQuestionTag, type QuestionTag } from '@/features/exams/api';
 import { letterOf, loadShuffleOptions, shuffleQuestion } from '@/lib/shuffle';
 import EditQuestionSheet from './EditQuestionSheet';
+import AddToExamSheet from './AddToExamSheet';
 import { reconcileResponse } from './editSync';
 
 type Props = {
@@ -124,6 +125,7 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
   const [full, setFull] = useState<'reading' | 'prompt' | null>(null); // texto largo a pantalla completa
   const showAi = aiHelp && !review && checked && correct === false;
   const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   // Si editas una pregunta ya respondida (por ejemplo, corriges cuál era la correcta), tu respuesta se conserva y se vuelve a calificar
   const firstRun = useRef(true);
@@ -238,7 +240,16 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
 
         <div className="min-w-0">
           {onEdited && (
-            <div className="mb-2 flex justify-end">
+            <div className="mb-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                aria-label="Añadir a un simulacro"
+                title="Añadir a un simulacro"
+                className="h-7 w-7 rounded-lg border border-slate-300 text-base font-bold leading-none text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                +
+              </button>
               <button
                 type="button"
                 onClick={() => setEditing(true)}
@@ -419,6 +430,8 @@ export function QuestionCard({ question, examId, onNext, aiHelp = false, reading
       {editing && onEdited && (
         <EditQuestionSheet question={question} examId={examId} onClose={() => setEditing(false)} onSaved={onEdited} />
       )}
+
+      {adding && <AddToExamSheet question={question} examId={examId} onClose={() => setAdding(false)} />}
 
       <footer
         aria-live="polite"
