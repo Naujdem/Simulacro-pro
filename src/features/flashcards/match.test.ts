@@ -67,6 +67,19 @@ describe('fichas de vocabulario importadas', () => {
     expect(parseVocabCard('una respuesta normal')).toBeNull();
   });
 
+  it('acepta notas sin flecha, sin línea en blanco o sin español', () => {
+    const head = 'firm\n\n[fɜːm]\n\nfirme / sólido\n\n';
+    const en = 'When something is firm, it is solid but not too hard.';
+    const ex = 'The bed is firm.';
+    const es = 'Cuando algo es firme, es sólido pero no muy duro.';
+    const esEx = 'La cama es firme.';
+    for (const tail of [`${en}\n${ex}\n${es}\n${esEx}`, `${en} → ${ex}\n${es} → ${esEx}`, `${en}\n\n${ex}\n\n${es}\n\n${esEx}`]) {
+      expect(parseVocabCard(head + tail)).toMatchObject({ definition: en, example: ex, definitionEs: es, exampleEs: esEx });
+    }
+    expect(parseVocabCard(`${head}${en}\n\n${ex}\n\nWord:`)).toMatchObject({ definition: en, example: ex, definitionEs: '' });
+    expect(parseVocabCard(head + en)).toMatchObject({ definition: en, example: '' });
+  });
+
   it('en Unir usa solo la palabra y su traducción', () => {
     expect(playablePairs([{ front: "agree\n\n[ə'griː]\n\nWord:", back }])).toEqual([{ front: 'agree', back: 'estar de acuerdo' }]);
   });

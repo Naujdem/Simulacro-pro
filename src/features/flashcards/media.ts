@@ -97,24 +97,38 @@ export function parseVocabCard(back: string): VocabCard | null {
   const end = rest.indexOf('\n');
   if (end < 0) return null;
 
-  // El último párrafo es el español; todo lo anterior, el inglés
-  const body = rest.slice(end + 1).trim();
-  const blank = body.lastIndexOf('\n\n');
-  if (blank < 0) return null;
-  const english = body.slice(0, blank).split('→').map((p) => p.trim()).filter(Boolean);
-  const spanish = body.slice(blank).split('→').map((p) => p.trim()).filter(Boolean);
-  if (english.length < 2 || spanish.length < 2) return null;
-
   const card = {
     word,
     phonetic: lines.slice(at, last + 1).join('\n'),
     translation: rest.slice(0, end).trim(),
-    definition: english[0],
-    example: english.slice(1).join('\n'),
-    definitionEs: spanish[0],
-    exampleEs: spanish.slice(1).join('\n'),
+    ...splitSentences(rest.slice(end + 1).trim()),
   };
-  return Object.values(card).every(Boolean) ? card : null;
+  // El ejemplo y el español pueden faltar; lo demás no
+  return card.word && card.translation && card.definition ? card : null;
+}
+
+// Palabras muy frecuentes en español que no existen en inglés, y letras propias del español
+const SPANISH_RE = /[áéíóúñ¿¡]|(?<!\p{L})(el|la|los|las|un|una|es|está|que|de|del|cuando|algo|alguien|se|por|para|con|su|si)(?!\p{L})/giu;
+const ENGLISH_RE = /(?<!\p{L})(the|is|are|to|of|you|he|she|it|they|and|when|something|someone|his|her|was)(?!\p{L})/giu;
+
+const looksSpanish = (line: string) => (line.match(SPANISH_RE)?.length ?? 0) > (line.match(ENGLISH_RE)?.length ?? 0);
+
+/**
+ * Separa "definición, ejemplo" en inglés de lo mismo en español. No todas las notas traen la flecha "→"
+ * ni la línea en blanco antes del español, así que el idioma se reconoce línea por línea.
+ */
+function splitSentences(body: string) {
+  const lines = body.split('\n').map((l) => l.trim()).filter(Boolean);
+  const found = lines.findIndex((l, i) => i > 0 && looksSpanish(l));
+  const cut = found < 0 ? lines.length : found;
+  const pair = (part: string[]): [string, string] => {
+    const text = part.join('\n');
+    const pieces = (text.includes('→') ? text.split('→') : part).map((p) => p.trim()).filter(Boolean);
+    return [pieces[0] ?? '', pieces.slice(1).join('\n')];
+  };
+  const [definition, example] = pair(lines.slice(0, cut));
+  const [definitionEs, exampleEs] = pair(lines.slice(cut));
+  return { definition, example, definitionEs, exampleEs };
 }
 
 /* ───────────── Traducción oculta ({{hint:…}} de Anki) ───────────── */

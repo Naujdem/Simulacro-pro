@@ -14,7 +14,7 @@ interface Props {
 export default function VocabCardView({ card, flipped, wordAudios, sentenceAudios, image }: Props) {
   const [spanish, setSpanish] = useState(false);
   // Solo se ponen junto a cada frase si son exactamente dos; si no, van juntos al final
-  const paired = sentenceAudios.length === 2;
+  const paired = sentenceAudios.length === 2 && !!card.example;
 
   return (
     <div className="space-y-4">
@@ -38,7 +38,7 @@ export default function VocabCardView({ card, flipped, wordAudios, sentenceAudio
         <>
           {image}
           <Sentence label="Significado" text={card.definition} translation={spanish ? card.definitionEs : undefined} audio={paired ? sentenceAudios[0] : undefined} />
-          <Sentence label="Ejemplo" text={card.example} translation={spanish ? card.exampleEs : undefined} audio={paired ? sentenceAudios[1] : undefined} />
+          {card.example && <Sentence label="Ejemplo" text={card.example} translation={spanish ? card.exampleEs : undefined} audio={paired ? sentenceAudios[1] : undefined} />}
           {!paired && sentenceAudios.length > 0 && (
             <div className="flex flex-wrap justify-center gap-3">
               {sentenceAudios.map((ref) => (
@@ -47,7 +47,7 @@ export default function VocabCardView({ card, flipped, wordAudios, sentenceAudio
             </div>
           )}
 
-          {!spanish && (
+          {!spanish && card.definitionEs && (
             <button onClick={() => setSpanish(true)} className="w-full text-sm font-bold text-sky-500">
               Ver traducción
             </button>
